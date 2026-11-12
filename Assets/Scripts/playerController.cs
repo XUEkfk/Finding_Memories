@@ -1,8 +1,10 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 玩家移動控制：移動方向依照目前鏡頭的水平朝向計算。
+/// 玩家移動控制。
+/// 移動方向依照 Main Camera 的水平朝向計算。
 /// 視角輸入由 MouseController 負責。
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -15,12 +17,14 @@ public class playerController : MonoBehaviour
     [Header("輸入設定")]
     [SerializeField] private InputActionAsset inputActionAsset;
 
-    [Header("鏡頭參考")]
+    [Header("相機參考")]
     [SerializeField] private Transform cameraTransform;
 
     private Rigidbody rb;
+
     private InputActionMap playerMap;
     private InputAction moveAction;
+
     private Vector2 moveInput;
 
     private void Awake()
@@ -30,7 +34,7 @@ public class playerController : MonoBehaviour
 
         if (inputActionAsset == null)
         {
-            Debug.LogError("playerController：尚未指定 Input Action Asset。", this);
+            Debug.LogError("尚未指定 Input Action Asset", this);
             enabled = false;
             return;
         }
@@ -41,20 +45,20 @@ public class playerController : MonoBehaviour
 
     private void OnEnable()
     {
-        if (playerMap != null)
-            playerMap.Enable();
+        playerMap?.Enable();
     }
 
     private void OnDisable()
     {
-        if (playerMap != null)
-            playerMap.Disable();
+        playerMap?.Disable();
     }
 
     private void Update()
     {
         if (moveAction != null)
+        {
             moveInput = moveAction.ReadValue<Vector2>();
+        }
     }
 
     private void FixedUpdate()
@@ -66,33 +70,53 @@ public class playerController : MonoBehaviour
         RotateWithCamera();
     }
 
+    /// <summary>
+    /// 根據相機朝向計算移動方向
+    /// </summary>
     private void Move()
     {
-        Vector3 forward = cameraTransform.forward;
-        Vector3 right = cameraTransform.right;
+        // 取得相機的水平前方
+        Vector3 cameraForward = cameraTransform.forward;
+        cameraForward.y = 0f;
+        cameraForward.Normalize();
 
-        // 垂直分量歸零，避免鏡頭往上或往下看時影響地面移動。
-        forward.y = 0f;
-        right.y = 0f;
-        forward.Normalize();
-        right.Normalize();
+        // 取得相機的水平右方
+        Vector3 cameraRight = Vector3.Cross(
+            Vector3.up,
+            cameraForward
+        ).normalized;
 
-        Vector3 direction = forward * moveInput.y + right * moveInput.x;
-        direction = Vector3.ClampMagnitude(direction, 1f);
+        // 依照相機方向計算玩家移動方向
+        Vector3 moveDirection =
+            cameraForward * moveInput.y +
+            cameraRight * moveInput.x;
 
-        rb.MovePosition(rb.position + direction * speed * Time.fixedDeltaTime);
+        // 避免斜向移動速度增加
+        moveDirection = Vector3.ClampMagnitude(
+            moveDirection,
+            1f
+        );
+
+        rb.MovePosition(
+            rb.position +
+            moveDirection * speed * Time.fixedDeltaTime
+        );
     }
 
+    /// <summary>
+    /// 玩家水平朝向跟隨相機
+    /// </summary>
     private void RotateWithCamera()
     {
-        // 第一人稱角色的水平朝向跟隨鏡頭，不再依照移動方向轉向。
-        Vector3 forward = cameraTransform.forward;
-        forward.y = 0f;
+        Vector3 cameraForward = cameraTransform.forward;
+        cameraForward.y = 0f;
 
-        if (forward.sqrMagnitude < 0.001f)
+        if (cameraForward.sqrMagnitude < 0.001f)
             return;
 
-        Quaternion targetRotation = Quaternion.LookRotation(forward.normalized);
+        Quaternion targetRotation =
+            Quaternion.LookRotation(cameraForward.normalized);
+
         Quaternion smoothRotation = Quaternion.Slerp(
             rb.rotation,
             targetRotation,
