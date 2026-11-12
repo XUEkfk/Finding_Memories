@@ -287,7 +287,7 @@ MonoBehaviour:
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 1931990040}
-    LookAtTarget: {fileID: 0}
+    LookAtTarget: {fileID: 1931990040}
     CustomLookAtTarget: 0
   Lens:
     FieldOfView: 60.000004
@@ -946,7 +946,7 @@ MonoBehaviour:
   speed: 5
   rotationSpeed: 12
   inputActionAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  cameraTransform: {fileID: 203921696}
+  cameraTransform: {fileID: 330585546}
 --- !u!114 &1432434638
 MonoBehaviour:
   m_ObjectHideFlags: 0
