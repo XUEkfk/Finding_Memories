@@ -1,0 +1,86 @@
+using UnityEngine;
+
+/// <summary>
+/// 依照照片最後確認的 Transform，生成對應的 3D 物件群組。
+/// 生成根物件不會成為照片的子物件，因此照片後續移動不會帶動已生成內容。
+/// </summary>
+public class PhotoSceneGenerator : MonoBehaviour
+{
+    [Header("照片映射資料")]
+    [SerializeField] private PhotoSceneMapping mapping;
+
+    private GameObject generatedRoot;
+
+    /// <summary>
+    /// 使用照片最後確認的位置與旋轉生成物件。
+    /// 傳入的照片 Transform 應已完成玩家的最後一次位置與平面旋轉調整。
+    /// </summary>
+    public bool TryGenerate(Transform confirmedPhotoTransform)
+    {
+        if (confirmedPhotoTransform == null)
+        {
+            Debug.LogError("PhotoSceneGenerator：沒有提供確認後的照片 Transform。", this);
+            return false;
+        }
+
+        if (mapping == null)
+        {
+            Debug.LogError("PhotoSceneGenerator：尚未指定 PhotoSceneMapping。", this);
+            return false;
+        }
+
+        if (!mapping.TryValidate(out string errorMessage))
+        {
+            Debug.LogError($"PhotoSceneGenerator：{errorMessage}", this);
+            return false;
+        }
+
+        if (generatedRoot != null)
+        {
+            Debug.LogWarning("PhotoSceneGenerator：這份映射資料已經生成，避免重複生成。", this);
+            return false;
+        }
+
+        // 根物件複製照片確認當下的世界位置與完整旋轉。
+        // 子物件的局部座標會跟著根物件的照片平面方向排列。
+        GameObject newRoot = new GameObject("Generated Photo Scene");
+        newRoot.transform.SetPositionAndRotation(
+            confirmedPhotoTransform.position,
+            confirmedPhotoTransform.rotation
+        );
+
+        try
+        {
+            PhotoObjectMapping[] objectMappings = mapping.Objects;
+
+            for (int i = 0; i < objectMappings.Length; i++)
+            {
+                PhotoObjectMapping objectMapping = objectMappings[i];
+
+                GameObject instance = Instantiate(
+                    objectMapping.Prefab,
+                    newRoot.transform,
+                    false
+                );
+
+                instance.transform.localPosition = objectMapping.LocalPosition;
+                instance.transform.localRotation = objectMapping.LocalRotation;
+                instance.transform.localScale = objectMapping.LocalScale;
+            }
+
+            generatedRoot = newRoot;
+            return true;
+        }
+        catch (System.Exception exception)
+        {
+            // 若生成過程發生例外，清除已建立的根物件，避免留下不完整場景。
+            if (Application.isPlaying)
+                Destroy(newRoot);
+            else
+                DestroyImmediate(newRoot);
+
+            Debug.LogException(exception, this);
+            return false;
+        }
+    }
+}
