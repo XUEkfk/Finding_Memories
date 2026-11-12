@@ -326,10 +326,10 @@ MonoBehaviour:
   PanAxis:
     Value: 0
     Center: 0
-    Range: {x: -160, y: 160}
-    Wrap: 1
+    Range: {x: -90, y: 90}
+    Wrap: 0
     Recentering:
-      Enabled: 0
+      Enabled: 1
       Wait: 1
       Time: 2
     Restrictions: 0
@@ -828,6 +828,9 @@ GameObject:
   - component: {fileID: 1432434630}
   - component: {fileID: 1432434637}
   - component: {fileID: 1432434634}
+  - component: {fileID: 1432434638}
+  - component: {fileID: 1432434640}
+  - component: {fileID: 1432434639}
   m_Layer: 0
   m_Name: player
   m_TagString: Untagged
@@ -946,24 +949,7 @@ MonoBehaviour:
   speed: 5
   rotationSpeed: 12
   inputActionAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  cameraTransform: {fileID: 330585546}
---- !u!114 &1432434638
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1432434629}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: dd7463e4f3499024d91a39b36a299263, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MouseController
-  inputActionAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  panTilt: {fileID: 203921698}
-  mouseSensitivity: 0.12
-  gamepadLookSpeed: 140
-  invertY: 0
+  cameraTransform: {fileID: 1931990040}
 --- !u!54 &1432434637
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -991,6 +977,48 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &1432434638
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1432434629}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd7463e4f3499024d91a39b36a299263, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MouseController
+  panTilt: {fileID: 203921698}
+  inputActions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  mouseSensitivity: 0.12
+  gamepadSensitivity: 180
+--- !u!114 &1432434639
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1432434629}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18d7ea07480acbd4b8148d0ae12dc974, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InteractHandler
+  spawnPoint: {fileID: 0}
+--- !u!114 &1432434640
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1432434629}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83ca12298a229764dbf898e1e27f4571, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Inventory
+  items: []
 --- !u!1 &1931990039
 GameObject:
   m_ObjectHideFlags: 0
