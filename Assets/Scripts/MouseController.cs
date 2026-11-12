@@ -38,6 +38,12 @@ public class MouseController : MonoBehaviour
         pitch = panTilt.TiltAxis.Value;
     }
 
+    private void OnEnable()
+    {
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+    }
+
     private void Update()
     {
         if (lookAction == null || !lookAction.enabled)
