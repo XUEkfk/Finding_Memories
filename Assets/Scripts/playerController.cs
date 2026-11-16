@@ -9,18 +9,14 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(PlayerInteraction))]
 public class playerController : MonoBehaviour
 {
-    [Header("移動設定")]
-    [SerializeField] private float speed = 5f;
+    [Header("移動設定")] [SerializeField] private float speed = 5f;
     [SerializeField] private float rotationSpeed = 12f;
 
-    [Header("輸入設定")]
-    [SerializeField] private InputActionAsset inputActionAsset;
+    [Header("輸入設定")] [SerializeField] private InputActionAsset inputActionAsset;
 
-    [Header("相機參考")]
-    [SerializeField] private Transform cameraTransform;
+    [Header("相機參考")] [SerializeField] private Transform cameraTransform;
 
-    [Header("物件定位點")]
-    [SerializeField] private Transform holdPosition;
+    [Header("物件定位點")] [SerializeField] private Transform holdPosition;
     [SerializeField] private Transform focusPosition;
 
     private Rigidbody rb;
@@ -56,12 +52,12 @@ public class playerController : MonoBehaviour
         interactAction = playerMap.FindAction("Interact", true);
         cancelInteractionAction = playerMap.FindAction("CancelInteraction", true);
 
-        // 自動尋找玩家頭部底下的物件定位點
+// 自動尋找玩家頭部底下的物件定位點
         if (holdPosition == null)
-            holdPosition = transform.Find("頭部/HoldPosition");
+            holdPosition = transform.Find("head/HoldPosition");
 
         if (focusPosition == null)
-            focusPosition = transform.Find("頭部/FocusPosition");
+            focusPosition = transform.Find("head/FocusPosition");
 
         if (holdPosition == null || focusPosition == null)
         {
@@ -69,6 +65,28 @@ public class playerController : MonoBehaviour
             enabled = false;
             return;
         }
+
+// 確認相機是否存在
+        if (cameraTransform == null)
+        {
+            Debug.LogError("尚未指定 Main Camera", this);
+            enabled = false;
+            return;
+        }
+
+// 將兩個定位點移到實際相機底下
+// true 代表保留原本的世界位置、旋轉與尺寸
+        holdPosition.SetParent(cameraTransform, true);
+        focusPosition.SetParent(cameraTransform, true);
+
+// 初始化互動功能
+        interaction.Initialize(
+            interactAction,
+            cancelInteractionAction,
+            cameraTransform,
+            holdPosition,
+            focusPosition
+        );
 
         interaction.Initialize(
             interactAction,
