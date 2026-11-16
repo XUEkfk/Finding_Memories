@@ -27,9 +27,19 @@ public class PhotoSceneMapping : ScriptableObject
             errorMessage = "PhotoSceneMapping 沒有設定任何物件。";
             return false;
         }
+        
+        
 
         for (int i = 0; i < objects.Length; i++)
         {
+            Vector3 scale = objects[i].LocalScale;
+
+            if (scale.x <= 0f || scale.y <= 0f || scale.z <= 0f)
+            {
+                errorMessage = $"Mapping 第 {i} 個物件的尺寸無效，Scale 必須大於 0。";
+                return false;
+            }
+            
             if (objects[i] == null)
             {
                 errorMessage = $"PhotoSceneMapping 的第 {i + 1} 筆物件資料為空。";

@@ -11,6 +11,7 @@ public class PhotoSceneGenerator : MonoBehaviour
     
     [Header("測試用照片位置")]
     [SerializeField] private Transform testPhotoTransform;
+    
 
     private GameObject generatedRoot;
 
@@ -28,6 +29,18 @@ public class PhotoSceneGenerator : MonoBehaviour
         {
             Debug.Log("測試物件生成成功！", this);
         }
+    }
+    
+    [ContextMenu("測試 / Generate And Consume Photo")]
+    private void TestGenerateAndConsumePhoto()
+    {
+        if (testPhotoTransform == null)
+        {
+            Debug.LogError("尚未指定測試照片物件。", this);
+            return;
+        }
+
+        TryGenerateAndConsumePhoto(testPhotoTransform);
     }
     
     /// <summary>
@@ -102,4 +115,32 @@ public class PhotoSceneGenerator : MonoBehaviour
             return false;
         }
     }
+    
+    /// <summary>
+    /// 正式使用：生成物件成功後，刪除作為生成媒介的照片。
+    /// </summary>
+    public bool TryGenerateAndConsumePhoto(Transform photoTransform)
+    {
+        if (photoTransform == null)
+        {
+            Debug.LogError("照片不存在，無法生成場景。", this);
+            return false;
+        }
+
+        // 暫存真正的照片物件
+        GameObject photoObject = photoTransform.gameObject;
+
+        // 先嘗試生成，失敗就保留照片
+        if (!TryGenerate(photoTransform))
+        {
+            return false;
+        }
+
+        // 生成成功後，才刪除照片
+        Destroy(photoObject);
+
+        Debug.Log("照片生成成功，照片已進入刪除流程。", this);
+        return true;
+    }
+
 }
