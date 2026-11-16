@@ -539,7 +539,7 @@ GameObject:
   - component: {fileID: 393678171}
   - component: {fileID: 393678170}
   m_Layer: 0
-  m_Name: "\u5C0D\u6E96\u4F4D\u5B50"
+  m_Name: FocusPosition
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1348,7 +1348,7 @@ GameObject:
   - component: {fileID: 1630583944}
   - component: {fileID: 1630583943}
   m_Layer: 0
-  m_Name: "\u62FF\u53D6\u4F4D\u5B50"
+  m_Name: HoldPosition
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
