@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -12,9 +11,6 @@ public class PlayerInteraction : MonoBehaviour
 {
     [Header("物件互動設定")]
     [SerializeField] private float interactDistance = 3f;
-    [SerializeField] private float holdDistance = 1.5f;
-    [SerializeField] private Vector3 holdOffset =
-        new Vector3(0f, -0.15f, 0f);
     [SerializeField] private float dropDistance = 1.5f;
 
     [Header("長按設定")]
@@ -24,8 +20,13 @@ public class PlayerInteraction : MonoBehaviour
     private InputAction cancelAction;
     private Transform cameraTransform;
 
+    // 玩家身上的兩個物件定位點
+    private Transform holdPosition;
+    private Transform focusPosition;
+
     private GameObject heldObject;
     private Transform originalParent;
+    private Vector3 originalWorldScale;
 
     private Rigidbody heldRigidbody;
     private bool originalIsKinematic;
@@ -47,16 +48,19 @@ public class PlayerInteraction : MonoBehaviour
     public void Initialize(
         InputAction interact,
         InputAction cancel,
-        Transform cameraReference)
+        Transform cameraReference,
+        Transform holdReference,
+        Transform focusReference)
     {
         interactAction = interact;
         cancelAction = cancel;
         cameraTransform = cameraReference;
+        holdPosition = holdReference;
+        focusPosition = focusReference;
     }
 
     public void ProcessInput()
     {
-        // 每幀顯示互動射線
         DrawInteractionRay();
 
         // ESC / Xbox B
@@ -78,14 +82,13 @@ public class PlayerInteraction : MonoBehaviour
         if (isAiming || interactAction == null)
             return;
 
-        // 開始按下互動鍵
         if (interactAction.WasPressedThisFrame())
         {
             interactPressTime = Time.unscaledTime;
             longPressTriggered = false;
         }
 
-        // 判斷長按
+        // 長按：手上物件可互動時進入對焦位置
         if (interactAction.IsPressed() &&
             !longPressTriggered &&
             heldObject != null)
@@ -107,7 +110,7 @@ public class PlayerInteraction : MonoBehaviour
             }
         }
 
-        // 放開按鍵，且沒有觸發長按時，執行短按
+        // 短按：執行拿取或放下
         if (interactAction.WasReleasedThisFrame() &&
             !longPressTriggered)
         {
@@ -124,36 +127,24 @@ public class PlayerInteraction : MonoBehaviour
             return;
 
         Vector3 startPosition = cameraTransform.position;
-
         Vector3 endPosition =
-            startPosition +
-            cameraTransform.forward * interactDistance;
+            startPosition + cameraTransform.forward * interactDistance;
 
-        Debug.DrawLine(
-            startPosition,
-            endPosition,
-            Color.red,
-            0f,
-            false
-        );
+        Debug.DrawLine(startPosition, endPosition, Color.red, 0f, false);
     }
 
     private void HandleInteractTap()
     {
         InteractionObject target = GetTargetObject();
 
-        // 手上沒有物件：嘗試拿取
         if (heldObject == null)
         {
             if (target != null && target.CanBePickedUp)
-            {
                 Pickup(target);
-            }
 
             return;
         }
 
-        // 手上有物件，且面對另一個可拿取物件
         if (target != null &&
             target.gameObject != heldObject &&
             target.CanBePickedUp)
@@ -163,7 +154,6 @@ public class PlayerInteraction : MonoBehaviour
             return;
         }
 
-        // 沒有可拿取的目標，放下目前物件
         Drop();
     }
 
@@ -172,26 +162,15 @@ public class PlayerInteraction : MonoBehaviour
         if (cameraTransform == null)
             return null;
 
-        Ray ray = new Ray(
-            cameraTransform.position,
-            cameraTransform.forward
-        );
+        Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
 
-        if (!Physics.Raycast(
-            ray,
-            out RaycastHit hit,
-            interactDistance))
-        {
+        if (!Physics.Raycast(ray, out RaycastHit hit, interactDistance))
             return null;
-        }
 
         InteractionObject target =
             hit.collider.GetComponentInParent<InteractionObject>();
 
-        if (target == null)
-            return null;
-
-        if (target.gameObject == heldObject)
+        if (target == null || target.gameObject == heldObject)
             return null;
 
         return target;
@@ -201,13 +180,12 @@ public class PlayerInteraction : MonoBehaviour
     {
         if (target == null ||
             !target.CanBePickedUp ||
-            cameraTransform == null)
-        {
+            holdPosition == null)
             return;
-        }
 
         heldObject = target.gameObject;
         originalParent = heldObject.transform.parent;
+        originalWorldScale = heldObject.transform.lossyScale;
 
         heldRigidbody = heldObject.GetComponent<Rigidbody>();
 
@@ -216,7 +194,6 @@ public class PlayerInteraction : MonoBehaviour
         {
             originalIsKinematic = heldRigidbody.isKinematic;
             originalUseGravity = heldRigidbody.useGravity;
-
             heldRigidbody.isKinematic = true;
             heldRigidbody.useGravity = false;
         }
@@ -232,19 +209,42 @@ public class PlayerInteraction : MonoBehaviour
         {
             heldColliders.Add(item);
             originalColliderStates.Add(item.enabled);
-
             item.enabled = false;
         }
 
-        // 將物件掛到玩家相機底下
-        heldObject.transform.SetParent(cameraTransform, false);
-
-        heldObject.transform.localPosition =
-            new Vector3(0f, 0f, holdDistance) + holdOffset;
-
-        heldObject.transform.localRotation = Quaternion.identity;
+        MoveHeldObjectTo(holdPosition);
 
         Debug.Log("拿取物件：" + target.ObjectName, this);
+    }
+
+    /// <summary>
+    /// 將手上物件移到指定定位點，並維持拿取前的世界尺寸。
+    /// 定位點自身的縮放不會改變物件原本大小。
+    /// </summary>
+    private void MoveHeldObjectTo(Transform targetPosition)
+    {
+        if (heldObject == null || targetPosition == null)
+            return;
+
+        Transform objectTransform = heldObject.transform;
+        objectTransform.SetParent(targetPosition, false);
+        objectTransform.localPosition = Vector3.zero;
+        objectTransform.localRotation = Quaternion.identity;
+
+        Vector3 parentScale = targetPosition.lossyScale;
+        objectTransform.localScale = new Vector3(
+            SafeScaleDivide(originalWorldScale.x, parentScale.x),
+            SafeScaleDivide(originalWorldScale.y, parentScale.y),
+            SafeScaleDivide(originalWorldScale.z, parentScale.z)
+        );
+    }
+
+    private float SafeScaleDivide(float value, float scale)
+    {
+        if (Mathf.Abs(scale) < 0.0001f)
+            return value;
+
+        return value / scale;
     }
 
     private void Drop()
@@ -253,8 +253,8 @@ public class PlayerInteraction : MonoBehaviour
             return;
 
         GameObject objectToDrop = heldObject;
-
         objectToDrop.transform.SetParent(originalParent, true);
+        objectToDrop.transform.localScale = originalWorldScale;
 
         // 放置在玩家前方
         if (cameraTransform != null)
@@ -263,18 +263,14 @@ public class PlayerInteraction : MonoBehaviour
                 cameraTransform.position +
                 cameraTransform.forward * dropDistance;
 
-            objectToDrop.transform.rotation =
-                cameraTransform.rotation;
+            objectToDrop.transform.rotation = cameraTransform.rotation;
         }
 
         // 還原 Collider
         for (int i = 0; i < heldColliders.Count; i++)
         {
             if (heldColliders[i] != null)
-            {
-                heldColliders[i].enabled =
-                    originalColliderStates[i];
-            }
+                heldColliders[i].enabled = originalColliderStates[i];
         }
 
         // 還原 Rigidbody
@@ -293,18 +289,17 @@ public class PlayerInteraction : MonoBehaviour
 
         Debug.Log("放下物件：" + displayName, this);
 
-        // 清除持有狀態
         heldObject = null;
         heldRigidbody = null;
         originalParent = null;
-
         heldColliders.Clear();
         originalColliderStates.Clear();
+        isAiming = false;
     }
 
     private void EnterAimMode()
     {
-        if (heldObject == null)
+        if (heldObject == null || focusPosition == null)
             return;
 
         InteractionObject info =
@@ -313,6 +308,7 @@ public class PlayerInteraction : MonoBehaviour
         if (info == null || !info.CanBeInteractedWith)
             return;
 
+        MoveHeldObjectTo(focusPosition);
         isAiming = true;
 
         Debug.Log("進入對準模式", this);
@@ -320,6 +316,9 @@ public class PlayerInteraction : MonoBehaviour
 
     private void ExitAimMode()
     {
+        if (heldObject != null && holdPosition != null)
+            MoveHeldObjectTo(holdPosition);
+
         isAiming = false;
 
         Debug.Log("退出對準模式，保留手上物件", this);
