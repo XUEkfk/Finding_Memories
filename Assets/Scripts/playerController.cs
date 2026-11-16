@@ -19,6 +19,10 @@ public class playerController : MonoBehaviour
     [Header("相機參考")]
     [SerializeField] private Transform cameraTransform;
 
+    [Header("物件定位點")]
+    [SerializeField] private Transform holdPosition;
+    [SerializeField] private Transform focusPosition;
+
     private Rigidbody rb;
     private PlayerInteraction interaction;
 
@@ -52,10 +56,26 @@ public class playerController : MonoBehaviour
         interactAction = playerMap.FindAction("Interact", true);
         cancelInteractionAction = playerMap.FindAction("CancelInteraction", true);
 
+        // 自動尋找玩家頭部底下的物件定位點
+        if (holdPosition == null)
+            holdPosition = transform.Find("頭部/HoldPosition");
+
+        if (focusPosition == null)
+            focusPosition = transform.Find("頭部/FocusPosition");
+
+        if (holdPosition == null || focusPosition == null)
+        {
+            Debug.LogError("找不到 HoldPosition 或 FocusPosition，請檢查玩家階層與物件名稱。", this);
+            enabled = false;
+            return;
+        }
+
         interaction.Initialize(
             interactAction,
             cancelInteractionAction,
-            cameraTransform
+            cameraTransform,
+            holdPosition,
+            focusPosition
         );
     }
 
