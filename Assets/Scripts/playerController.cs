@@ -36,6 +36,11 @@ public class playerController : MonoBehaviour
 
         interactionController = GetComponent<PlayerInteractionController>();
 
+        // 既有場景中的 player 物件不一定會因為新增 RequireComponent 而自動補上元件。
+        // 若缺少互動子控制器，主控在執行時自動建立，避免場景漏掛元件。
+        if (interactionController == null)
+            interactionController = gameObject.AddComponent<PlayerInteractionController>();
+
         if (inputActionAsset == null)
         {
             Debug.LogError("尚未指定 Input Action Asset", this);
