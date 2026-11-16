@@ -1,13 +1,12 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 玩家移動控制。
-/// 移動方向依照 Main Camera 的水平朝向計算。
-/// 視角輸入由 MouseController 負責。
+/// 玩家主控制器。
+/// 負責玩家移動與輸入主控；物件互動交由 PlayerInteractionController。
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
+[RequireComponent(typeof(PlayerInteractionController))]
 public class playerController : MonoBehaviour
 {
     [Header("移動設定")]
@@ -21,9 +20,12 @@ public class playerController : MonoBehaviour
     [SerializeField] private Transform cameraTransform;
 
     private Rigidbody rb;
+    private PlayerInteractionController interactionController;
 
     private InputActionMap playerMap;
     private InputAction moveAction;
+    private InputAction interactAction;
+    private InputAction cancelInteractionAction;
 
     private Vector2 moveInput;
 
@@ -31,6 +33,8 @@ public class playerController : MonoBehaviour
     {
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
+
+        interactionController = GetComponent<PlayerInteractionController>();
 
         if (inputActionAsset == null)
         {
@@ -40,7 +44,16 @@ public class playerController : MonoBehaviour
         }
 
         playerMap = inputActionAsset.FindActionMap("Player", true);
+
         moveAction = playerMap.FindAction("Move", true);
+        interactAction = playerMap.FindAction("Interact", true);
+        cancelInteractionAction = playerMap.FindAction("CancelInteraction", true);
+
+        interactionController.Initialize(
+            interactAction,
+            cancelInteractionAction,
+            cameraTransform
+        );
     }
 
     private void OnEnable()
@@ -56,9 +69,9 @@ public class playerController : MonoBehaviour
     private void Update()
     {
         if (moveAction != null)
-        {
             moveInput = moveAction.ReadValue<Vector2>();
-        }
+
+        interactionController?.ProcessInput();
     }
 
     private void FixedUpdate()
@@ -66,45 +79,41 @@ public class playerController : MonoBehaviour
         if (cameraTransform == null)
             return;
 
+        // 對準模式時暫停玩家移動；鏡頭仍由 MouseController 控制。
+        if (interactionController != null && interactionController.IsAiming)
+            return;
+
         Move();
         RotateWithCamera();
     }
 
     /// <summary>
-    /// 根據相機朝向計算移動方向
+    /// 根據相機朝向計算移動方向。
     /// </summary>
     private void Move()
     {
-        // 取得相機的水平前方
         Vector3 cameraForward = cameraTransform.forward;
         cameraForward.y = 0f;
         cameraForward.Normalize();
 
-        // 取得相機的水平右方
         Vector3 cameraRight = Vector3.Cross(
             Vector3.up,
             cameraForward
         ).normalized;
 
-        // 依照相機方向計算玩家移動方向
         Vector3 moveDirection =
             cameraForward * moveInput.y +
             cameraRight * moveInput.x;
 
-        // 避免斜向移動速度增加
-        moveDirection = Vector3.ClampMagnitude(
-            moveDirection,
-            1f
-        );
+        moveDirection = Vector3.ClampMagnitude(moveDirection, 1f);
 
         rb.MovePosition(
-            rb.position +
-            moveDirection * speed * Time.fixedDeltaTime
+            rb.position + moveDirection * speed * Time.fixedDeltaTime
         );
     }
 
     /// <summary>
-    /// 玩家水平朝向跟隨相機
+    /// 玩家水平朝向跟隨相機。
     /// </summary>
     private void RotateWithCamera()
     {
