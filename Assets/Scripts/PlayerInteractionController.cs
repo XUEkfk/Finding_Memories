@@ -120,6 +120,7 @@ public class PlayerInteractionController : MonoBehaviour
         Drop();
     }
 
+    
     private PickupObject GetTargetObject()
     {
         if (cameraTransform == null)
@@ -132,11 +133,16 @@ public class PlayerInteractionController : MonoBehaviour
 
         PickupObject target = hit.collider.GetComponentInParent<PickupObject>();
 
-        if (target == null || target.gameObject == heldObject)
+        // * 只允許「可拿取」狀態的物件
+        if (target == null || !target.CanBePickedUp)
+            return null;
+
+        if (target.gameObject == heldObject)
             return null;
 
         return target;
     }
+
 
     private void Pickup(PickupObject target)
     {
@@ -174,7 +180,7 @@ public class PlayerInteractionController : MonoBehaviour
             new Vector3(0f, 0f, holdDistance) + holdOffset;
         heldObject.transform.localRotation = Quaternion.identity;
 
-        Debug.Log("拿取物件：" + heldObject.name, this);
+        Debug.Log("拿取物件：" + target.ObjectName, this);
     }
 
     private void Drop()
@@ -205,7 +211,13 @@ public class PlayerInteractionController : MonoBehaviour
             heldRigidbody.useGravity = originalUseGravity;
         }
 
-        Debug.Log("放下物件：" + objectToDrop.name, this);
+        PickupObject info = objectToDrop.GetComponent<PickupObject>();
+
+        string displayName = info != null
+            ? info.ObjectName
+            : objectToDrop.name;
+
+        Debug.Log("放下物件：" + displayName, this);
 
         heldObject = null;
         heldRigidbody = null;
