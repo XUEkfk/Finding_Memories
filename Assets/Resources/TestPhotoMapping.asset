@@ -16,7 +16,7 @@ MonoBehaviour:
   - prefab: {fileID: 7774994359079024460, guid: 0d43ce832c357a945b1f0b61e8aabd62, type: 3}
     localPosition: {x: 0, y: 1, z: 0}
     localEulerAngles: {x: 0, y: 0, z: 0}
-    localScale: {x: 0, y: 5, z: 5}
+    localScale: {x: 5, y: 5, z: 5}
   - prefab: {fileID: 7774994359079024460, guid: 0d43ce832c357a945b1f0b61e8aabd62, type: 3}
     localPosition: {x: 5, y: 5, z: 5}
     localEulerAngles: {x: 0, y: 0, z: 0}
