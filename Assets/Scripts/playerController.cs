@@ -3,10 +3,10 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 玩家主控制器。
-/// 負責玩家移動與輸入主控；物件互動交由 PlayerInteractionController。
+/// 負責玩家移動與輸入主控；物件互動交由 PlayerInteraction。
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-[RequireComponent(typeof(PlayerInteractionController))]
+[RequireComponent(typeof(PlayerInteraction))]
 public class playerController : MonoBehaviour
 {
     [Header("移動設定")]
@@ -20,7 +20,7 @@ public class playerController : MonoBehaviour
     [SerializeField] private Transform cameraTransform;
 
     private Rigidbody rb;
-    private PlayerInteractionController interactionController;
+    private PlayerInteraction interaction;
 
     private InputActionMap playerMap;
     private InputAction moveAction;
@@ -34,12 +34,10 @@ public class playerController : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
 
-        interactionController = GetComponent<PlayerInteractionController>();
+        interaction = GetComponent<PlayerInteraction>();
 
-        // 既有場景中的 player 物件不一定會因為新增 RequireComponent 而自動補上元件。
-        // 若缺少互動子控制器，主控在執行時自動建立，避免場景漏掛元件。
-        if (interactionController == null)
-            interactionController = gameObject.AddComponent<PlayerInteractionController>();
+        if (interaction == null)
+            interaction = gameObject.AddComponent<PlayerInteraction>();
 
         if (inputActionAsset == null)
         {
@@ -54,7 +52,7 @@ public class playerController : MonoBehaviour
         interactAction = playerMap.FindAction("Interact", true);
         cancelInteractionAction = playerMap.FindAction("CancelInteraction", true);
 
-        interactionController.Initialize(
+        interaction.Initialize(
             interactAction,
             cancelInteractionAction,
             cameraTransform
@@ -76,7 +74,7 @@ public class playerController : MonoBehaviour
         if (moveAction != null)
             moveInput = moveAction.ReadValue<Vector2>();
 
-        interactionController?.ProcessInput();
+        interaction?.ProcessInput();
     }
 
     private void FixedUpdate()
@@ -84,17 +82,13 @@ public class playerController : MonoBehaviour
         if (cameraTransform == null)
             return;
 
-        // 對準模式時暫停玩家移動；鏡頭仍由 MouseController 控制。
-        if (interactionController != null && interactionController.IsAiming)
+        if (interaction != null && interaction.IsAiming)
             return;
 
         Move();
         RotateWithCamera();
     }
 
-    /// <summary>
-    /// 根據相機朝向計算移動方向。
-    /// </summary>
     private void Move()
     {
         Vector3 cameraForward = cameraTransform.forward;
@@ -117,9 +111,6 @@ public class playerController : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// 玩家水平朝向跟隨相機。
-    /// </summary>
     private void RotateWithCamera()
     {
         Vector3 cameraForward = cameraTransform.forward;
