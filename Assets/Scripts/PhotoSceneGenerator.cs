@@ -8,9 +8,28 @@ public class PhotoSceneGenerator : MonoBehaviour
 {
     [Header("照片映射資料")]
     [SerializeField] private PhotoSceneMapping mapping;
+    
+    [Header("測試用照片位置")]
+    [SerializeField] private Transform testPhotoTransform;
 
     private GameObject generatedRoot;
 
+    // 測試用：在 Inspector 元件選單中觸發生成
+    [ContextMenu("測試 / Generate Photo Scene")]
+    private void TestGenerate()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning("請先進入 Play Mode 再執行測試。", this);
+            return;
+        }
+
+        if (TryGenerate(testPhotoTransform))
+        {
+            Debug.Log("測試物件生成成功！", this);
+        }
+    }
+    
     /// <summary>
     /// 使用照片最後確認的位置與旋轉生成物件。
     /// 傳入的照片 Transform 應已完成玩家的最後一次位置與平面旋轉調整。
