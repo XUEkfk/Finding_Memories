@@ -44,9 +44,6 @@ public class PlayerInteraction : MonoBehaviour
     public bool IsAiming => isAiming;
     public GameObject HeldObject => heldObject;
 
-    /// <summary>
-    /// 由 playerController 傳入輸入與相機參考。
-    /// </summary>
     public void Initialize(
         InputAction interact,
         InputAction cancel,
@@ -57,11 +54,11 @@ public class PlayerInteraction : MonoBehaviour
         cameraTransform = cameraReference;
     }
 
-    /// <summary>
-    /// 每幀由 playerController 呼叫。
-    /// </summary>
     public void ProcessInput()
     {
+        // 每幀顯示互動射線
+        DrawInteractionRay();
+
         // ESC / Xbox B
         if (cancelAction != null &&
             cancelAction.WasPressedThisFrame())
@@ -119,8 +116,28 @@ public class PlayerInteraction : MonoBehaviour
     }
 
     /// <summary>
-    /// 短按互動鍵。
+    /// 顯示從攝影機正前方發出的互動射線。
     /// </summary>
+    private void DrawInteractionRay()
+    {
+        if (cameraTransform == null)
+            return;
+
+        Vector3 startPosition = cameraTransform.position;
+
+        Vector3 endPosition =
+            startPosition +
+            cameraTransform.forward * interactDistance;
+
+        Debug.DrawLine(
+            startPosition,
+            endPosition,
+            Color.red,
+            0f,
+            false
+        );
+    }
+
     private void HandleInteractTap()
     {
         InteractionObject target = GetTargetObject();
@@ -137,7 +154,6 @@ public class PlayerInteraction : MonoBehaviour
         }
 
         // 手上有物件，且面對另一個可拿取物件
-        // 先放下目前物件，再拿取目標物件
         if (target != null &&
             target.gameObject != heldObject &&
             target.CanBePickedUp)
@@ -151,11 +167,6 @@ public class PlayerInteraction : MonoBehaviour
         Drop();
     }
 
-    /// <summary>
-    /// 取得玩家目前面對的物件。
-    /// 不在這裡限制物件是否可拿取，
-    /// 由各操作自行判斷物件能力。
-    /// </summary>
     private InteractionObject GetTargetObject()
     {
         if (cameraTransform == null)
@@ -186,9 +197,6 @@ public class PlayerInteraction : MonoBehaviour
         return target;
     }
 
-    /// <summary>
-    /// 拿取物件。
-    /// </summary>
     private void Pickup(InteractionObject target)
     {
         if (target == null ||
@@ -239,9 +247,6 @@ public class PlayerInteraction : MonoBehaviour
         Debug.Log("拿取物件：" + target.ObjectName, this);
     }
 
-    /// <summary>
-    /// 放下物件。
-    /// </summary>
     private void Drop()
     {
         if (heldObject == null)
@@ -297,9 +302,6 @@ public class PlayerInteraction : MonoBehaviour
         originalColliderStates.Clear();
     }
 
-    /// <summary>
-    /// 進入對準模式。
-    /// </summary>
     private void EnterAimMode()
     {
         if (heldObject == null)
@@ -316,9 +318,6 @@ public class PlayerInteraction : MonoBehaviour
         Debug.Log("進入對準模式", this);
     }
 
-    /// <summary>
-    /// 離開對準模式，但保留手上物件。
-    /// </summary>
     private void ExitAimMode()
     {
         isAiming = false;
