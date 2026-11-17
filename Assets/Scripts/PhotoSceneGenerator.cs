@@ -9,10 +9,22 @@ public class PhotoSceneGenerator : MonoBehaviour
     [Header("照片映射資料")]
     [SerializeField] private PhotoSceneMapping mapping;
 
+    [Header("距離縮放設定")]
+    [SerializeField, Min(0.01f)] private float referenceDistance = 5f;
+    [SerializeField, Min(0.01f)] private float minimumMultiplier = 0.5f;
+    [SerializeField, Min(0.01f)] private float maximumMultiplier = 2f;
+
     [Header("測試用照片位置")]
     [SerializeField] private Transform testPhotoTransform;
 
     private GameObject generatedRoot;
+
+    private void OnValidate()
+    {
+        referenceDistance = Mathf.Max(0.01f, referenceDistance);
+        minimumMultiplier = Mathf.Max(0.01f, minimumMultiplier);
+        maximumMultiplier = Mathf.Max(minimumMultiplier, maximumMultiplier);
+    }
 
     [ContextMenu("測試 / Generate Photo Scene")]
     private void TestGenerate()
@@ -55,6 +67,7 @@ public class PhotoSceneGenerator : MonoBehaviour
 
     /// <summary>
     /// 舊版測試介面：直接使用指定照片的 Transform。
+    /// 此介面不套用相機距離縮放。
     /// </summary>
     public bool TryGenerate(Transform confirmedPhotoTransform)
     {
@@ -71,10 +84,37 @@ public class PhotoSceneGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 使用外部提供的世界位置與旋轉生成物件。
-    /// 不需要移動照片。
+    /// 舊版生成介面：不提供相機時，保留 Mapping 原始尺寸。
     /// </summary>
     public bool TryGenerate(Vector3 spawnPosition, Quaternion spawnRotation)
+    {
+        return TryGenerateInternal(spawnPosition, spawnRotation, null);
+    }
+
+    /// <summary>
+    /// 正式生成介面：額外傳入玩家相機，生成時依各物件與相機的距離計算尺寸。
+    /// </summary>
+    public bool TryGenerate(
+        Vector3 spawnPosition,
+        Quaternion spawnRotation,
+        Transform cameraReference)
+    {
+        if (cameraReference == null)
+        {
+            Debug.LogError("PhotoSceneGenerator：沒有提供玩家相機，無法計算距離縮放。", this);
+            return false;
+        }
+
+        return TryGenerateInternal(spawnPosition, spawnRotation, cameraReference);
+    }
+
+    /// <summary>
+    /// 共用生成流程。每個物件完成局部位置設定後，再計算其世界位置與相機距離。
+    /// </summary>
+    private bool TryGenerateInternal(
+        Vector3 spawnPosition,
+        Quaternion spawnRotation,
+        Transform cameraReference)
     {
         if (mapping == null)
         {
@@ -120,7 +160,31 @@ public class PhotoSceneGenerator : MonoBehaviour
 
                 instance.transform.localPosition = objectMapping.LocalPosition;
                 instance.transform.localRotation = objectMapping.LocalRotation;
-                instance.transform.localScale = objectMapping.LocalScale;
+
+                // 先取得 Mapping 原始尺寸，避免縮放倍率累積。
+                Vector3 finalScale = objectMapping.LocalScale;
+
+                if (cameraReference != null)
+                {
+                    // 使用物件設定完成後的世界座標，而不是生成原點。
+                    float cameraDistance = Vector3.Distance(
+                        cameraReference.position,
+                        instance.transform.position
+                    );
+
+                    float safeDistance = Mathf.Max(cameraDistance, 0.001f);
+
+                    float multiplier = referenceDistance / safeDistance;
+                    multiplier = Mathf.Clamp(
+                        multiplier,
+                        minimumMultiplier,
+                        maximumMultiplier
+                    );
+
+                    finalScale *= multiplier;
+                }
+
+                instance.transform.localScale = finalScale;
             }
 
             generatedRoot = newRoot;
