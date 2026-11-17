@@ -72,7 +72,7 @@ public class PhotoSceneGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 舊版生成介面：不提供相機時，保留 Mapping 原始尺寸。
+    /// 舊版生成介面：不提供相機時，保留 Prefab 原始尺寸並套用 Mapping 倍率。
     /// </summary>
     public bool TryGenerate(Vector3 spawnPosition, Quaternion spawnRotation)
     {
@@ -80,7 +80,7 @@ public class PhotoSceneGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 正式生成介面：傳入玩家相機與對焦照片，使用照片距離作為透視尺寸基準。
+    /// 正式生成介面：以相機視線方向的深度比例計算透視尺寸。
     /// </summary>
     public bool TryGenerate(
         Vector3 spawnPosition,
@@ -103,8 +103,9 @@ public class PhotoSceneGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 共用生成流程。以相機到照片的距離作基準，
-    /// 再依相機到每個生成物件的距離計算實際尺寸。
+    /// 共用生成流程。
+    /// 最終尺寸 = Prefab 原始 Root Scale × Mapping 相對倍率 × 透視倍率。
+    /// 透視倍率使用相機 forward 方向的深度，不使用歐氏距離。
     /// </summary>
     private bool TryGenerateInternal(
         Vector3 spawnPosition,
@@ -133,28 +134,28 @@ public class PhotoSceneGenerator : MonoBehaviour
             return false;
         }
 
-        float photoDistance = 0f;
+        float photoDepth = 0f;
 
         if (cameraReference != null && photoReference != null)
         {
-            photoDistance = Vector3.Distance(
-                cameraReference.position,
-                photoReference.position
+            // 只計算相機視線方向上的深度，排除左右與上下偏移造成的距離誤差。
+            photoDepth = Vector3.Dot(
+                photoReference.position - cameraReference.position,
+                cameraReference.forward
             );
 
-            if (photoDistance < 0.001f)
+            if (photoDepth <= 0.001f)
             {
-                Debug.LogError("PhotoSceneGenerator：照片與相機距離過近，無法計算透視尺寸。", this);
+                Debug.LogError("PhotoSceneGenerator：照片位於相機後方或深度過近，無法計算透視尺寸。", this);
                 return false;
             }
         }
 
         GameObject newRoot = new GameObject("Generated Photo Scene");
 
-        newRoot.transform.SetPositionAndRotation(
-            spawnPosition,
-            spawnRotation
-        );
+        // 生成根物件保持單位縮放，避免額外影響子物件尺寸。
+        newRoot.transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+        newRoot.transform.localScale = Vector3.one;
 
         try
         {
@@ -164,8 +165,10 @@ public class PhotoSceneGenerator : MonoBehaviour
             {
                 PhotoObjectMapping objectMapping = objectMappings[i];
 
+                GameObject prefab = objectMapping.Prefab;
+
                 GameObject instance = Instantiate(
-                    objectMapping.Prefab,
+                    prefab,
                     newRoot.transform,
                     false
                 );
@@ -173,20 +176,30 @@ public class PhotoSceneGenerator : MonoBehaviour
                 instance.transform.localPosition = objectMapping.LocalPosition;
                 instance.transform.localRotation = objectMapping.LocalRotation;
 
-                // 先取得 Mapping 原始尺寸，避免縮放倍率累積。
-                Vector3 finalScale = objectMapping.LocalScale;
+                // Mapping LocalScale 是相對於 Prefab 原始 Root Scale 的倍率。
+                Vector3 finalScale = Vector3.Scale(
+                    prefab.transform.localScale,
+                    objectMapping.LocalScale
+                );
 
                 if (cameraReference != null && photoReference != null)
                 {
-                    // 以相機到物件的距離除以相機到照片的固定距離。
-                    // 背景物件越遠，為維持照片中的視覺比例，實際尺寸就越大。
-                    float objectDistance = Vector3.Distance(
-                        cameraReference.position,
-                        instance.transform.position
+                    // 使用物件實際生成位置計算相機視線方向深度。
+                    float objectDepth = Vector3.Dot(
+                        instance.transform.position - cameraReference.position,
+                        cameraReference.forward
                     );
 
-                    float multiplier = objectDistance / photoDistance;
-                    finalScale *= multiplier;
+                    if (objectDepth <= 0.001f)
+                    {
+                        throw new System.InvalidOperationException(
+                            $"第 {i + 1} 個物件位於相機後方或深度過近，無法計算透視尺寸。"
+                        );
+                    }
+
+                    // 遠離相機的物件依深度比例放大；靠近相機的物件依比例縮小。
+                    float perspectiveMultiplier = objectDepth / photoDepth;
+                    finalScale *= perspectiveMultiplier;
                 }
 
                 instance.transform.localScale = finalScale;
