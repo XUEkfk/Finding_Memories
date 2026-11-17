@@ -17,6 +17,9 @@ public class PhotoPlacementController : MonoBehaviour
     [SerializeField] private float rayDistance = 10f;
     [SerializeField] private LayerMask placementLayerMask = ~0;
 
+    [Header("生成器")]
+    [SerializeField] private PhotoSceneGenerator sceneGenerator;
+
     private PlacementState state = PlacementState.Idle;
 
     private PlayerInteraction playerInteraction;
@@ -35,6 +38,12 @@ public class PhotoPlacementController : MonoBehaviour
     private void Awake()
     {
         playerInteraction = GetComponent<PlayerInteraction>();
+
+        // Inspector 未指定時，自動尋找場景中的 Generator。
+        if (sceneGenerator == null)
+        {
+            sceneGenerator = FindFirstObjectByType<PhotoSceneGenerator>();
+        }
     }
 
     private void Update()
@@ -120,9 +129,9 @@ public class PhotoPlacementController : MonoBehaviour
     }
 
     /// <summary>
-    /// 確認照片生成位置。
-    /// 生成原點 = Ray 命中點。
-    /// 生成方向 = 玩家目前水平面向，正前方為 0 度。
+    /// 確認照片生成。
+    /// 照片本身不會移動。
+    /// 生成位置使用 Ray 命中點，方向使用玩家水平面向。
     /// </summary>
     public void ConfirmPlacement()
     {
@@ -140,11 +149,25 @@ public class PhotoPlacementController : MonoBehaviour
 
         if (playerInteraction == null)
         {
-            Debug.LogError("找不到 PlayerInteraction，無法確認照片。", this);
+            Debug.LogError("找不到 PlayerInteraction。", this);
             return;
         }
 
-        // 使用相機目前的水平面向，排除上下俯仰角度。
+        if (sceneGenerator == null)
+        {
+            Debug.LogError("找不到 PhotoSceneGenerator。", this);
+            return;
+        }
+
+        // 確認玩家仍持有正在對焦的照片。
+        if (playerInteraction.HeldObject != activePhoto.gameObject ||
+            !playerInteraction.IsAiming)
+        {
+            Debug.LogError("玩家持有狀態異常，無法生成。", this);
+            return;
+        }
+
+        // 取得玩家目前水平面向，排除相機上下俯仰。
         Vector3 horizontalForward = cameraTransform.forward;
         horizontalForward.y = 0f;
 
@@ -156,27 +179,46 @@ public class PhotoPlacementController : MonoBehaviour
 
         horizontalForward.Normalize();
 
-        // Local X = 玩家右方、Local Y = 世界上方、Local Z = 玩家正前方。
         Quaternion playerFacingRotation =
             Quaternion.LookRotation(horizontalForward, Vector3.up);
 
-        // 只有確認時才將照片移到生成位置。
-        activePhoto.SetPositionAndRotation(
+        Transform confirmedPhoto = activePhoto;
+
+        // 使用 Ray 命中點生成，不移動照片。
+        bool generated = sceneGenerator.TryGenerate(
             currentHitPoint,
             playerFacingRotation
         );
 
-        Transform confirmedPhoto = activePhoto;
-
-        if (!playerInteraction.ReleasePhotoAtPlacement())
+        if (!generated)
         {
-            Debug.LogError("照片釋放失敗，維持目前對焦狀態。", this);
+            Debug.LogWarning(
+                "生成失敗，照片保留在 FocusPosition，可以重新瞄準。",
+                this
+            );
             return;
         }
 
+        // Generator 成功後，才清除玩家持有狀態。
+        if (!playerInteraction.ConsumeHeldPhoto(confirmedPhoto))
+        {
+            Debug.LogError(
+                "物件已生成，但清除玩家持有狀態失敗。",
+                this
+            );
+            return;
+        }
+
+        // 只有成功生成後才刪除照片。
+        Destroy(confirmedPhoto.gameObject);
+
         EndPlacement();
 
-        Debug.Log("照片位置確認完成，生成原點使用 Ray 命中點。", this);
+        Debug.Log(
+            "照片生成成功！生成位置使用 Ray 命中點，照片已刪除。",
+            this
+        );
+
         PlacementConfirmed?.Invoke(confirmedPhoto);
     }
 
