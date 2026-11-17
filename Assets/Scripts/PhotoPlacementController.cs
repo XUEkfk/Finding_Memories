@@ -98,6 +98,7 @@ public class PhotoPlacementController : MonoBehaviour
             return;
 
         Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
+        
 
         bool hitSomething = Physics.Raycast(
             ray,
