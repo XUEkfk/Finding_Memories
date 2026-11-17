@@ -39,6 +39,11 @@ public class playerController : MonoBehaviour
         if (interaction == null)
             interaction = gameObject.AddComponent<PlayerInteraction>();
 
+        // 確保玩家具備照片擺放流程控制器。
+        // Anchor 仍需在場景中配置 PhotoPlacementAnchor 元件。
+        if (GetComponent<PhotoPlacementController>() == null)
+            gameObject.AddComponent<PhotoPlacementController>();
+
         if (inputActionAsset == null)
         {
             Debug.LogError("尚未指定 Input Action Asset", this);
