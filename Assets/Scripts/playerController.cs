@@ -87,14 +87,6 @@ public class playerController : MonoBehaviour
             holdPosition,
             focusPosition
         );
-
-        interaction.Initialize(
-            interactAction,
-            cancelInteractionAction,
-            cameraTransform,
-            holdPosition,
-            focusPosition
-        );
     }
 
     private void OnEnable()
