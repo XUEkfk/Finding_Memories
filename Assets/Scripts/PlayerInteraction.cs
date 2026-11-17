@@ -328,11 +328,17 @@ public class PlayerInteraction : MonoBehaviour
         MoveHeldObjectTo(focusPosition);
 
         if (placementController == null ||
-            !placementController.BeginPlacement(heldObject.transform))
+            !placementController.BeginPlacement(
+                heldObject.transform,
+                cameraTransform
+            ))
         {
             MoveHeldObjectTo(holdPosition);
             isAiming = false;
-            Debug.LogWarning("照片擺放流程未能啟動，照片已回到持有位置。", this);
+            Debug.LogWarning(
+                "照片對焦流程未能啟動，照片已回到持有位置。",
+                this
+            );
             return;
         }
 
