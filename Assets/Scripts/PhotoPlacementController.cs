@@ -188,7 +188,8 @@ public class PhotoPlacementController : MonoBehaviour
         // 使用 Ray 命中點生成，不移動照片。
         bool generated = sceneGenerator.TryGenerate(
             currentHitPoint,
-            playerFacingRotation
+            playerFacingRotation,
+            cameraTransform
         );
 
         if (!generated)
