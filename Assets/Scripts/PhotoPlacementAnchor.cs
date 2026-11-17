@@ -1,23 +1,22 @@
 using UnityEngine;
 
 /// <summary>
-/// 照片擺放的初始定位參考。
-/// 將此元件掛在場景中指定的 Anchor 物件上。
+/// 有效照片生成區域標記。
+/// Raycast 命中此元件或其子物件的 Collider，
+/// 就代表玩家目前瞄準有效生成區域。
+///
+/// 不負責設定照片位置、旋轉或吸附。
 /// </summary>
 public class PhotoPlacementAnchor : MonoBehaviour
 {
-    /// <summary>
-    /// 將照片放到 Anchor 的初始位置與方向。
-    /// 不修改照片尺寸，也不改變照片的父物件。
-    /// </summary>
-    public void ApplyInitialPose(Transform photo)
+    private void Awake()
     {
-        if (photo == null)
+        if (GetComponentInChildren<Collider>() == null)
         {
-            Debug.LogError("PhotoPlacementAnchor：照片 Transform 不可為空。", this);
-            return;
+            Debug.LogWarning(
+                "PhotoPlacementAnchor 找不到 Collider，無法被 Raycast 命中。",
+                this
+            );
         }
-
-        photo.SetPositionAndRotation(transform.position, transform.rotation);
     }
 }
