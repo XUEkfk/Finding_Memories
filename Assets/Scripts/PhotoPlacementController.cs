@@ -1,10 +1,9 @@
-
 using System;
 using UnityEngine;
 
 /// <summary>
-/// 管理照片對焦與擺放流程。
-/// 負責進入、Anchor 初始定位、確認與取消。
+/// 管理照片對焦、有效區域偵測、確認與取消。
+/// Anchor 只負責標記有效生成區域，不負責移動照片。
 /// </summary>
 public class PhotoPlacementController : MonoBehaviour
 {
@@ -14,139 +13,175 @@ public class PhotoPlacementController : MonoBehaviour
         Placing
     }
 
+    [Header("Raycast 設定")]
+    [SerializeField] private float rayDistance = 10f;
+    [SerializeField] private LayerMask placementLayerMask = ~0;
+
     private PlacementState state = PlacementState.Idle;
 
     private PlayerInteraction playerInteraction;
-    private MouseController mouseController;
-    private PhotoPlacementAnchor anchor;
-
+    private Transform cameraTransform;
     private Transform activePhoto;
 
-    private bool wasMouseControllerEnabled;
-    private bool hasValidAnchor;
+    private PhotoPlacementAnchor currentAnchor;
+    private Vector3 currentHitPoint;
+    private bool hasValidTarget;
 
     public event Action<Transform> PlacementConfirmed;
 
     public bool IsPlacing => state == PlacementState.Placing;
-
-    // 是否有可用的 Anchor
-    public bool HasValidAnchor => hasValidAnchor;
+    public bool HasValidTarget => hasValidTarget;
 
     private void Awake()
     {
         playerInteraction = GetComponent<PlayerInteraction>();
-        mouseController = GetComponent<MouseController>();
+    }
 
-        FindAnchor();
+    private void Update()
+    {
+        if (!IsPlacing)
+            return;
+
+        UpdatePlacementTarget();
     }
 
     /// <summary>
-    /// 開始照片對焦與擺放。
-    /// 沒有 Anchor 也允許進入。
+    /// 開始對焦。
+    /// 照片維持在 FocusPosition，不會被 Anchor 移動。
     /// </summary>
-    public bool BeginPlacement(Transform photo)
+    public bool BeginPlacement(Transform photo, Transform cameraReference)
     {
         if (IsPlacing)
         {
-            Debug.LogWarning("照片已經在擺放模式中。", this);
+            Debug.LogWarning("照片已經在對焦模式中。", this);
             return false;
         }
 
-        if (photo == null)
+        if (photo == null || cameraReference == null)
         {
-            Debug.LogError("無法開始對焦：照片不存在。", this);
+            Debug.LogError("無法開始對焦：照片或相機參考不存在。", this);
             return false;
         }
 
         activePhoto = photo;
+        cameraTransform = cameraReference;
 
-        // 重新確認場景中是否有有效 Anchor
-        hasValidAnchor = FindAnchor();
-
-        if (hasValidAnchor)
-        {
-            // 先解除與 FocusPosition 的父子關係
-            // 保留目前世界座標，再套用 Anchor 的世界座標
-            activePhoto.SetParent(null, true);
-
-            anchor.ApplyInitialPose(activePhoto);
-
-            Debug.Log("找到 Anchor，照片已完成初始定位。", this);
-        }
-        else
-        {
-            // 沒有 Anchor 時，不移動照片
-            // 照片維持在 FocusPosition
-            Debug.LogWarning(
-                "目前沒有有效 Anchor，照片維持在對焦位置，無法確認擺放。",
-                this
-            );
-        }
-
-        // 暫停鏡頭 Look
-        if (mouseController != null)
-        {
-            wasMouseControllerEnabled = mouseController.enabled;
-            mouseController.enabled = false;
-        }
-        else
-        {
-            wasMouseControllerEnabled = false;
-
-            Debug.LogWarning(
-                "找不到 MouseController，無法暫停鏡頭 Look。",
-                this
-            );
-        }
+        currentAnchor = null;
+        currentHitPoint = Vector3.zero;
+        hasValidTarget = false;
 
         state = PlacementState.Placing;
 
-        Debug.Log("進入照片對焦模式。", this);
-
+        Debug.Log("進入照片對焦模式，可以轉動鏡頭尋找生成區域。", this);
         return true;
     }
 
     /// <summary>
-    /// 確認照片擺放。
-    /// 沒有有效 Anchor 時禁止確認。
+    /// 每幀從相機中心向前發射 Ray。
+    /// 只有命中 PhotoPlacementAnchor 才是有效生成位置。
+    /// </summary>
+    private void UpdatePlacementTarget()
+    {
+        hasValidTarget = false;
+        currentAnchor = null;
+
+        if (cameraTransform == null)
+            return;
+
+        Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
+
+        bool hitSomething = Physics.Raycast(
+            ray,
+            out RaycastHit hit,
+            rayDistance,
+            placementLayerMask,
+            QueryTriggerInteraction.Collide
+        );
+
+        if (hitSomething)
+        {
+            PhotoPlacementAnchor anchor =
+                hit.collider.GetComponentInParent<PhotoPlacementAnchor>();
+
+            if (anchor != null)
+            {
+                currentAnchor = anchor;
+                currentHitPoint = hit.point;
+                hasValidTarget = true;
+            }
+        }
+
+        // Scene 視窗除錯線：綠色代表有效區域，紅色代表無效。
+        Debug.DrawRay(
+            ray.origin,
+            ray.direction * rayDistance,
+            hasValidTarget ? Color.green : Color.red
+        );
+    }
+
+    /// <summary>
+    /// 確認照片生成位置。
+    /// 生成原點 = Ray 命中點。
+    /// 生成方向 = 玩家目前水平面向，正前方為 0 度。
     /// </summary>
     public void ConfirmPlacement()
     {
         if (!IsPlacing || activePhoto == null)
             return;
 
-        if (!hasValidAnchor || anchor == null)
-        {
-            Debug.LogWarning(
-                "沒有有效 Anchor，無法確認照片擺放。",
-                this
-            );
+        // 確認前重新計算 Ray，避免使用上一幀的命中位置。
+        UpdatePlacementTarget();
 
+        if (!hasValidTarget || currentAnchor == null)
+        {
+            Debug.LogWarning("目前沒有瞄準有效生成區域，無法確認。", this);
             return;
         }
 
+        if (playerInteraction == null)
+        {
+            Debug.LogError("找不到 PlayerInteraction，無法確認照片。", this);
+            return;
+        }
+
+        // 使用相機目前的水平面向，排除上下俯仰角度。
+        Vector3 horizontalForward = cameraTransform.forward;
+        horizontalForward.y = 0f;
+
+        if (horizontalForward.sqrMagnitude < 0.001f)
+        {
+            Debug.LogWarning("無法取得有效的水平面向。", this);
+            return;
+        }
+
+        horizontalForward.Normalize();
+
+        // Local X = 玩家右方、Local Y = 世界上方、Local Z = 玩家正前方。
+        Quaternion playerFacingRotation =
+            Quaternion.LookRotation(horizontalForward, Vector3.up);
+
+        // 只有確認時才將照片移到生成位置。
+        activePhoto.SetPositionAndRotation(
+            currentHitPoint,
+            playerFacingRotation
+        );
+
         Transform confirmedPhoto = activePhoto;
 
-        if (playerInteraction == null ||
-            !playerInteraction.ReleasePhotoAtPlacement())
+        if (!playerInteraction.ReleasePhotoAtPlacement())
         {
-            Debug.LogError(
-                "照片釋放失敗，維持目前對焦狀態。",
-                this
-            );
-
+            Debug.LogError("照片釋放失敗，維持目前對焦狀態。", this);
             return;
         }
 
         EndPlacement();
 
-        Debug.Log("照片擺放確認完成。", this);
-
+        Debug.Log("照片位置確認完成，生成原點使用 Ray 命中點。", this);
         PlacementConfirmed?.Invoke(confirmedPhoto);
     }
 
     /// <summary>
-    /// 取消擺放，照片回到 HoldPosition。
+    /// 取消對焦，將照片恢復到 HoldPosition。
     /// </summary>
     public void CancelPlacement()
     {
@@ -155,80 +190,38 @@ public class PhotoPlacementController : MonoBehaviour
 
         if (playerInteraction == null)
         {
-            Debug.LogError(
-                "找不到 PlayerInteraction，無法恢復照片。",
-                this
-            );
-
+            Debug.LogError("找不到 PlayerInteraction，無法恢復照片。", this);
             return;
         }
 
-        // 明確指定目前正在處理的照片
         bool restored =
             playerInteraction.ReturnPhotoToHoldPosition(activePhoto);
 
         if (!restored)
         {
             Debug.LogError(
-                "照片無法返回 HoldPosition，保留目前擺放狀態。",
+                "照片無法返回 HoldPosition，保留目前對焦狀態。",
                 this
             );
-
             return;
         }
 
         EndPlacement();
-
-        Debug.Log("取消擺放，照片已返回 HoldPosition。", this);
+        Debug.Log("取消對焦，照片已返回 HoldPosition。", this);
     }
 
     /// <summary>
-    /// 結束擺放並恢復鏡頭。
+    /// 結束對焦並清除目前的 Ray 命中資料。
+    /// MouseController 不會被停用，鏡頭 Look 全程保持啟用。
     /// </summary>
     private void EndPlacement()
     {
         activePhoto = null;
+        cameraTransform = null;
+        currentAnchor = null;
+        currentHitPoint = Vector3.zero;
+        hasValidTarget = false;
+
         state = PlacementState.Idle;
-
-        if (mouseController != null)
-            mouseController.enabled = wasMouseControllerEnabled;
-
-        hasValidAnchor = false;
-    }
-
-    /// <summary>
-    /// 尋找場景中唯一的 Anchor。
-    /// </summary>
-    private bool FindAnchor()
-    {
-        PhotoPlacementAnchor[] anchors =
-            FindObjectsByType<PhotoPlacementAnchor>(
-                FindObjectsSortMode.None
-            );
-
-        if (anchors.Length == 1)
-        {
-            anchor = anchors[0];
-            return true;
-        }
-
-        anchor = null;
-
-        if (anchors.Length == 0)
-        {
-            Debug.LogWarning(
-                "場景中沒有 PhotoPlacementAnchor。",
-                this
-            );
-        }
-        else
-        {
-            Debug.LogError(
-                "場景中存在多個 PhotoPlacementAnchor，無法判斷使用哪一個。",
-                this
-            );
-        }
-
-        return false;
     }
 }
