@@ -367,7 +367,14 @@ public class PlayerInteraction : MonoBehaviour
         // 保留照片目前世界 Transform，並解除 FocusPosition 的父子關係。
         photo.transform.SetParent(originalParent, true);
 
-        RestoreHeldPhysicsAndColliders();
+        // 確認擺放後，照片需留在世界位置，不可恢復重力而掉落。
+        RestoreHeldColliders();
+
+        if (heldRigidbody != null)
+        {
+            heldRigidbody.isKinematic = true;
+            heldRigidbody.useGravity = false;
+        }
 
         heldObject = null;
         heldRigidbody = null;
@@ -382,18 +389,12 @@ public class PlayerInteraction : MonoBehaviour
     /// <summary>
     /// 還原拿取時暫停的 Rigidbody 與 Collider 狀態。
     /// </summary>
-    private void RestoreHeldPhysicsAndColliders()
+    private void RestoreHeldColliders()
     {
         for (int i = 0; i < heldColliders.Count; i++)
         {
             if (heldColliders[i] != null)
                 heldColliders[i].enabled = originalColliderStates[i];
-        }
-
-        if (heldRigidbody != null)
-        {
-            heldRigidbody.isKinematic = originalIsKinematic;
-            heldRigidbody.useGravity = originalUseGravity;
         }
     }
 
