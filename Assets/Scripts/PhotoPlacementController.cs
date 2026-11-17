@@ -189,7 +189,8 @@ public class PhotoPlacementController : MonoBehaviour
         bool generated = sceneGenerator.TryGenerate(
             currentHitPoint,
             playerFacingRotation,
-            cameraTransform
+            cameraTransform,
+            confirmedPhoto
         );
 
         if (!generated)
