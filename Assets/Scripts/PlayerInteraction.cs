@@ -340,18 +340,45 @@ public class PlayerInteraction : MonoBehaviour
         Debug.Log("進入照片擺放模式", this);
     }
 
+    
     /// <summary>
-    /// 取消擺放時，將照片放回 HoldPosition。
-    /// 不刪除照片，也不還原其原始場景位置。
+    /// 將指定照片恢復到 HoldPosition。
+    /// 回傳是否成功，避免擺放控制器誤判已經取消。
     /// </summary>
-    public void ReturnPhotoToHoldPosition()
+    public bool ReturnPhotoToHoldPosition(Transform photo)
     {
-        if (heldObject == null || holdPosition == null)
-            return;
+        if (photo == null)
+        {
+            Debug.LogError("無法恢復照片：Transform 不存在。", this);
+            return false;
+        }
 
+        if (holdPosition == null)
+        {
+            Debug.LogError("無法恢復照片：HoldPosition 不存在。", this);
+            return false;
+        }
+
+        // 確認指定的照片就是目前持有的物件
+        if (heldObject != photo.gameObject)
+        {
+            Debug.LogError(
+                "無法恢復照片：指定照片與目前持有物件不一致。",
+                this
+            );
+
+            return false;
+        }
+
+        // 不論照片目前位於 Anchor 或其他位置，
+        // 都重新掛回 HoldPosition。
         MoveHeldObjectTo(holdPosition);
+
         isAiming = false;
+
+        return true;
     }
+
 
     /// <summary>
     /// 確認擺放時釋放照片，保留其當前世界位置與方向。

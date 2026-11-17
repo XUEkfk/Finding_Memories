@@ -1,9 +1,10 @@
+
 using System;
 using UnityEngine;
 
 /// <summary>
-/// 管理照片擺放流程的進入、確認與取消。
-/// 照片實際移動、旋轉由後續 PhotoPlacementManipulator 負責。
+/// 管理照片對焦與擺放流程。
+/// 負責進入、Anchor 初始定位、確認與取消。
 /// </summary>
 public class PhotoPlacementController : MonoBehaviour
 {
@@ -20,56 +21,69 @@ public class PhotoPlacementController : MonoBehaviour
     private PhotoPlacementAnchor anchor;
 
     private Transform activePhoto;
-    private bool wasMouseControllerEnabled;
 
-    /// <summary>
-    /// 照片確認擺放時觸發，傳出最後的 Transform。
-    /// 後續 Issue 可在此銜接範圍驗證與 3D 生成。
-    /// </summary>
+    private bool wasMouseControllerEnabled;
+    private bool hasValidAnchor;
+
     public event Action<Transform> PlacementConfirmed;
 
     public bool IsPlacing => state == PlacementState.Placing;
+
+    // 是否有可用的 Anchor
+    public bool HasValidAnchor => hasValidAnchor;
 
     private void Awake()
     {
         playerInteraction = GetComponent<PlayerInteraction>();
         mouseController = GetComponent<MouseController>();
+
         FindAnchor();
     }
 
     /// <summary>
-    /// 開始照片擺放。找不到唯一 Anchor 時會拒絕進入。
+    /// 開始照片對焦與擺放。
+    /// 沒有 Anchor 也允許進入。
     /// </summary>
     public bool BeginPlacement(Transform photo)
     {
         if (IsPlacing)
         {
-            Debug.LogWarning("照片擺放流程已經啟動。", this);
+            Debug.LogWarning("照片已經在擺放模式中。", this);
             return false;
         }
 
         if (photo == null)
         {
-            Debug.LogError("無法開始照片擺放：照片 Transform 不存在。", this);
-            return false;
-        }
-
-        if (anchor == null)
-            FindAnchor();
-
-        if (anchor == null)
-        {
-            Debug.LogError(
-                "無法開始照片擺放：場景中必須有且只有一個 PhotoPlacementAnchor。",
-                this
-            );
+            Debug.LogError("無法開始對焦：照片不存在。", this);
             return false;
         }
 
         activePhoto = photo;
-        anchor.ApplyInitialPose(activePhoto);
 
-        // 暫停滑鼠與手把鏡頭 Look；不直接修改 Cinemachine Target。
+        // 重新確認場景中是否有有效 Anchor
+        hasValidAnchor = FindAnchor();
+
+        if (hasValidAnchor)
+        {
+            // 先解除與 FocusPosition 的父子關係
+            // 保留目前世界座標，再套用 Anchor 的世界座標
+            activePhoto.SetParent(null, true);
+
+            anchor.ApplyInitialPose(activePhoto);
+
+            Debug.Log("找到 Anchor，照片已完成初始定位。", this);
+        }
+        else
+        {
+            // 沒有 Anchor 時，不移動照片
+            // 照片維持在 FocusPosition
+            Debug.LogWarning(
+                "目前沒有有效 Anchor，照片維持在對焦位置，無法確認擺放。",
+                this
+            );
+        }
+
+        // 暫停鏡頭 Look
         if (mouseController != null)
         {
             wasMouseControllerEnabled = mouseController.enabled;
@@ -78,53 +92,99 @@ public class PhotoPlacementController : MonoBehaviour
         else
         {
             wasMouseControllerEnabled = false;
-            Debug.LogWarning("玩家身上找不到 MouseController，鏡頭 Look 無法由本流程暫停。", this);
+
+            Debug.LogWarning(
+                "找不到 MouseController，無法暫停鏡頭 Look。",
+                this
+            );
         }
 
         state = PlacementState.Placing;
-        Debug.Log("照片擺放流程已開始。", this);
+
+        Debug.Log("進入照片對焦模式。", this);
+
         return true;
     }
 
     /// <summary>
-    /// 確認目前照片位置，釋放照片並傳出最後 Transform。
-    /// 本階段尚未執行 Anchor 範圍／碰撞驗證或 3D 生成。
+    /// 確認照片擺放。
+    /// 沒有有效 Anchor 時禁止確認。
     /// </summary>
     public void ConfirmPlacement()
     {
         if (!IsPlacing || activePhoto == null)
             return;
 
+        if (!hasValidAnchor || anchor == null)
+        {
+            Debug.LogWarning(
+                "沒有有效 Anchor，無法確認照片擺放。",
+                this
+            );
+
+            return;
+        }
+
         Transform confirmedPhoto = activePhoto;
 
         if (playerInteraction == null ||
             !playerInteraction.ReleasePhotoAtPlacement())
         {
-            Debug.LogError("確認照片擺放失敗：無法釋放目前持有的照片。", this);
+            Debug.LogError(
+                "照片釋放失敗，維持目前對焦狀態。",
+                this
+            );
+
             return;
         }
 
         EndPlacement();
 
-        Debug.Log("照片擺放已確認。", this);
+        Debug.Log("照片擺放確認完成。", this);
+
         PlacementConfirmed?.Invoke(confirmedPhoto);
     }
 
     /// <summary>
-    /// 取消擺放，照片回到 HoldPosition，不刪除照片。
+    /// 取消擺放，照片回到 HoldPosition。
     /// </summary>
     public void CancelPlacement()
     {
         if (!IsPlacing)
             return;
 
-        if (playerInteraction != null)
-            playerInteraction.ReturnPhotoToHoldPosition();
+        if (playerInteraction == null)
+        {
+            Debug.LogError(
+                "找不到 PlayerInteraction，無法恢復照片。",
+                this
+            );
+
+            return;
+        }
+
+        // 明確指定目前正在處理的照片
+        bool restored =
+            playerInteraction.ReturnPhotoToHoldPosition(activePhoto);
+
+        if (!restored)
+        {
+            Debug.LogError(
+                "照片無法返回 HoldPosition，保留目前擺放狀態。",
+                this
+            );
+
+            return;
+        }
 
         EndPlacement();
-        Debug.Log("照片擺放已取消，照片已回到持有位置。", this);
+
+        Debug.Log("取消擺放，照片已返回 HoldPosition。", this);
     }
 
+    /// <summary>
+    /// 結束擺放並恢復鏡頭。
+    /// </summary>
     private void EndPlacement()
     {
         activePhoto = null;
@@ -132,27 +192,43 @@ public class PhotoPlacementController : MonoBehaviour
 
         if (mouseController != null)
             mouseController.enabled = wasMouseControllerEnabled;
+
+        hasValidAnchor = false;
     }
 
-    private void FindAnchor()
+    /// <summary>
+    /// 尋找場景中唯一的 Anchor。
+    /// </summary>
+    private bool FindAnchor()
     {
         PhotoPlacementAnchor[] anchors =
-            FindObjectsByType<PhotoPlacementAnchor>(FindObjectsSortMode.None);
+            FindObjectsByType<PhotoPlacementAnchor>(
+                FindObjectsSortMode.None
+            );
 
         if (anchors.Length == 1)
         {
             anchor = anchors[0];
-            return;
+            return true;
         }
 
         anchor = null;
 
-        if (anchors.Length > 1)
+        if (anchors.Length == 0)
         {
-            Debug.LogError(
-                "目前 PhotoPlacementController 只支援一個預設 Anchor，請確認場景中的 PhotoPlacementAnchor 數量。",
+            Debug.LogWarning(
+                "場景中沒有 PhotoPlacementAnchor。",
                 this
             );
         }
+        else
+        {
+            Debug.LogError(
+                "場景中存在多個 PhotoPlacementAnchor，無法判斷使用哪一個。",
+                this
+            );
+        }
+
+        return false;
     }
 }
