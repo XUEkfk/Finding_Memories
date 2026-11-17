@@ -9,22 +9,10 @@ public class PhotoSceneGenerator : MonoBehaviour
     [Header("照片映射資料")]
     [SerializeField] private PhotoSceneMapping mapping;
 
-    [Header("距離縮放設定")]
-    [SerializeField, Min(0.01f)] private float referenceDistance = 5f;
-    [SerializeField, Min(0.01f)] private float minimumMultiplier = 0.5f;
-    [SerializeField, Min(0.01f)] private float maximumMultiplier = 2f;
-
     [Header("測試用照片位置")]
     [SerializeField] private Transform testPhotoTransform;
 
     private GameObject generatedRoot;
-
-    private void OnValidate()
-    {
-        referenceDistance = Mathf.Max(0.01f, referenceDistance);
-        minimumMultiplier = Mathf.Max(0.01f, minimumMultiplier);
-        maximumMultiplier = Mathf.Max(minimumMultiplier, maximumMultiplier);
-    }
 
     [ContextMenu("測試 / Generate Photo Scene")]
     private void TestGenerate()
@@ -88,33 +76,41 @@ public class PhotoSceneGenerator : MonoBehaviour
     /// </summary>
     public bool TryGenerate(Vector3 spawnPosition, Quaternion spawnRotation)
     {
-        return TryGenerateInternal(spawnPosition, spawnRotation, null);
+        return TryGenerateInternal(spawnPosition, spawnRotation, null, null);
     }
 
     /// <summary>
-    /// 正式生成介面：額外傳入玩家相機，生成時依各物件與相機的距離計算尺寸。
+    /// 正式生成介面：傳入玩家相機與對焦照片，使用照片距離作為透視尺寸基準。
     /// </summary>
     public bool TryGenerate(
         Vector3 spawnPosition,
         Quaternion spawnRotation,
-        Transform cameraReference)
+        Transform cameraReference,
+        Transform photoReference)
     {
-        if (cameraReference == null)
+        if (cameraReference == null || photoReference == null)
         {
-            Debug.LogError("PhotoSceneGenerator：沒有提供玩家相機，無法計算距離縮放。", this);
+            Debug.LogError("PhotoSceneGenerator：玩家相機或對焦照片不存在，無法計算透視尺寸。", this);
             return false;
         }
 
-        return TryGenerateInternal(spawnPosition, spawnRotation, cameraReference);
+        return TryGenerateInternal(
+            spawnPosition,
+            spawnRotation,
+            cameraReference,
+            photoReference
+        );
     }
 
     /// <summary>
-    /// 共用生成流程。每個物件完成局部位置設定後，再計算其世界位置與相機距離。
+    /// 共用生成流程。以相機到照片的距離作基準，
+    /// 再依相機到每個生成物件的距離計算實際尺寸。
     /// </summary>
     private bool TryGenerateInternal(
         Vector3 spawnPosition,
         Quaternion spawnRotation,
-        Transform cameraReference)
+        Transform cameraReference,
+        Transform photoReference)
     {
         if (mapping == null)
         {
@@ -135,6 +131,22 @@ public class PhotoSceneGenerator : MonoBehaviour
                 this
             );
             return false;
+        }
+
+        float photoDistance = 0f;
+
+        if (cameraReference != null && photoReference != null)
+        {
+            photoDistance = Vector3.Distance(
+                cameraReference.position,
+                photoReference.position
+            );
+
+            if (photoDistance < 0.001f)
+            {
+                Debug.LogError("PhotoSceneGenerator：照片與相機距離過近，無法計算透視尺寸。", this);
+                return false;
+            }
         }
 
         GameObject newRoot = new GameObject("Generated Photo Scene");
@@ -164,23 +176,16 @@ public class PhotoSceneGenerator : MonoBehaviour
                 // 先取得 Mapping 原始尺寸，避免縮放倍率累積。
                 Vector3 finalScale = objectMapping.LocalScale;
 
-                if (cameraReference != null)
+                if (cameraReference != null && photoReference != null)
                 {
-                    // 使用物件設定完成後的世界座標，而不是生成原點。
-                    float cameraDistance = Vector3.Distance(
+                    // 以相機到物件的距離除以相機到照片的固定距離。
+                    // 背景物件越遠，為維持照片中的視覺比例，實際尺寸就越大。
+                    float objectDistance = Vector3.Distance(
                         cameraReference.position,
                         instance.transform.position
                     );
 
-                    float safeDistance = Mathf.Max(cameraDistance, 0.001f);
-
-                    float multiplier = referenceDistance / safeDistance;
-                    multiplier = Mathf.Clamp(
-                        multiplier,
-                        minimumMultiplier,
-                        maximumMultiplier
-                    );
-
+                    float multiplier = objectDistance / photoDistance;
                     finalScale *= multiplier;
                 }
 
