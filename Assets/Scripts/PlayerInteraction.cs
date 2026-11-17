@@ -23,6 +23,7 @@ public class PlayerInteraction : MonoBehaviour
     // 玩家身上的兩個物件定位點
     private Transform holdPosition;
     private Transform focusPosition;
+    private PhotoPlacementController placementController;
 
     private GameObject heldObject;
     private Transform originalParent;
@@ -57,6 +58,7 @@ public class PlayerInteraction : MonoBehaviour
         cameraTransform = cameraReference;
         holdPosition = holdReference;
         focusPosition = focusReference;
+        placementController = GetComponent<PhotoPlacementController>();
     }
 
     public void ProcessInput()
@@ -69,7 +71,10 @@ public class PlayerInteraction : MonoBehaviour
         {
             if (isAiming)
             {
-                ExitAimMode();
+                if (placementController != null)
+                    placementController.CancelPlacement();
+                else
+                    ExitAimMode();
             }
             else if (heldObject != null)
             {
@@ -79,8 +84,20 @@ public class PlayerInteraction : MonoBehaviour
             return;
         }
 
-        if (isAiming || interactAction == null)
+        if (interactAction == null)
             return;
+
+        // 擺放模式中，短按互動鍵代表確認；取消仍由 ESC / Xbox B 處理。
+        if (isAiming)
+        {
+            if (interactAction.WasPressedThisFrame() &&
+                placementController != null)
+            {
+                placementController.ConfirmPlacement();
+            }
+
+            return;
+        }
 
         if (interactAction.WasPressedThisFrame())
         {
@@ -309,9 +326,75 @@ public class PlayerInteraction : MonoBehaviour
             return;
 
         MoveHeldObjectTo(focusPosition);
-        isAiming = true;
 
-        Debug.Log("進入對準模式", this);
+        if (placementController == null ||
+            !placementController.BeginPlacement(heldObject.transform))
+        {
+            MoveHeldObjectTo(holdPosition);
+            isAiming = false;
+            Debug.LogWarning("照片擺放流程未能啟動，照片已回到持有位置。", this);
+            return;
+        }
+
+        isAiming = true;
+        Debug.Log("進入照片擺放模式", this);
+    }
+
+    /// <summary>
+    /// 取消擺放時，將照片放回 HoldPosition。
+    /// 不刪除照片，也不還原其原始場景位置。
+    /// </summary>
+    public void ReturnPhotoToHoldPosition()
+    {
+        if (heldObject == null || holdPosition == null)
+            return;
+
+        MoveHeldObjectTo(holdPosition);
+        isAiming = false;
+    }
+
+    /// <summary>
+    /// 確認擺放時釋放照片，保留其當前世界位置與方向。
+    /// 不執行刪除或生成；後續由擺放事件銜接。
+    /// </summary>
+    public bool ReleasePhotoAtPlacement()
+    {
+        if (heldObject == null || !isAiming)
+            return false;
+
+        GameObject photo = heldObject;
+
+        // 保留照片目前世界 Transform，並解除 FocusPosition 的父子關係。
+        photo.transform.SetParent(originalParent, true);
+
+        RestoreHeldPhysicsAndColliders();
+
+        heldObject = null;
+        heldRigidbody = null;
+        originalParent = null;
+        heldColliders.Clear();
+        originalColliderStates.Clear();
+        isAiming = false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// 還原拿取時暫停的 Rigidbody 與 Collider 狀態。
+    /// </summary>
+    private void RestoreHeldPhysicsAndColliders()
+    {
+        for (int i = 0; i < heldColliders.Count; i++)
+        {
+            if (heldColliders[i] != null)
+                heldColliders[i].enabled = originalColliderStates[i];
+        }
+
+        if (heldRigidbody != null)
+        {
+            heldRigidbody.isKinematic = originalIsKinematic;
+            heldRigidbody.useGravity = originalUseGravity;
+        }
     }
 
     private void ExitAimMode()
