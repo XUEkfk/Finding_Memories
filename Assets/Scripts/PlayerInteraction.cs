@@ -431,6 +431,43 @@ public class PlayerInteraction : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 生成成功後，清除玩家持有照片的狀態。
+    /// 不負責刪除照片，照片刪除由 PhotoPlacementController 處理。
+    /// </summary>
+    public bool ConsumeHeldPhoto(Transform photo)
+    {
+        if (photo == null || heldObject == null)
+        {
+            Debug.LogError("無法消耗照片：照片或持有物件不存在。", this);
+            return false;
+        }
+
+        if (heldObject != photo.gameObject || !isAiming)
+        {
+            Debug.LogError("無法消耗照片：目前持有狀態不符合對焦條件。", this);
+            return false;
+        }
+
+        // 解除照片與 FocusPosition 的父子關係，保留世界位置。
+        photo.SetParent(originalParent, true);
+
+        // 還原照片 Collider 狀態。
+        RestoreHeldColliders();
+
+        // 清除玩家持有狀態。
+        heldObject = null;
+        heldRigidbody = null;
+        originalParent = null;
+
+        heldColliders.Clear();
+        originalColliderStates.Clear();
+
+        isAiming = false;
+
+        return true;
+    }
+
     private void ExitAimMode()
     {
         if (heldObject != null && holdPosition != null)
