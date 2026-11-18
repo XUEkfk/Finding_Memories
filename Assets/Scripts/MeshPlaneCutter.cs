@@ -82,15 +82,16 @@ public static class MeshPlaneCutter
             }
         }
 
-        List<Vector3> loop = BuildIntersectionLoop(cutSegments);
+        List<Vector3> loop = BuildIntersectionLoop(cutSegments, localPlane.normal);
         if (loop.Count < 3)
         {
             error = "切割平面沒有形成有效的封閉截面。請確認平面確實穿過封閉 Mesh。";
             return false;
         }
 
-        AddCap(loop, localPlane.normal, positive, source.subMeshCount);
-        AddCap(loop, -localPlane.normal, negative, source.subMeshCount);
+        // 正側區域的封口朝向負法線；負側區域的封口朝向正法線。
+        AddCap(loop, -localPlane.normal, positive, source.subMeshCount);
+        AddCap(loop, localPlane.normal, negative, source.subMeshCount);
 
         positiveMesh = positive.Build(source.name + "_Positive");
         negativeMesh = negative.Build(source.name + "_Negative");
@@ -162,7 +163,7 @@ public static class MeshPlaneCutter
         points.Add(point);
     }
 
-    private static List<Vector3> BuildIntersectionLoop(List<Vector3> points)
+    private static List<Vector3> BuildIntersectionLoop(List<Vector3> points, Vector3 planeNormal)
     {
         // 將同一個截面點整理成一個環；B1 先支援單一凸截面。
         if (points.Count < 3)
@@ -172,18 +173,10 @@ public static class MeshPlaneCutter
         foreach (Vector3 p in points) center += p;
         center /= points.Count;
 
-        Vector3 normal = Vector3.zero;
-        for (int i = 0; i < points.Count; i++)
-        {
-            Vector3 p = points[i] - center;
-            Vector3 q = points[(i + 1) % points.Count] - center;
-            normal += Vector3.Cross(p, q);
-        }
-
+        Vector3 normal = planeNormal.normalized;
         if (normal.sqrMagnitude < Epsilon * Epsilon)
             return new List<Vector3>();
 
-        normal.Normalize();
         Vector3 axisX = (points[0] - center).normalized;
         Vector3 axisY = Vector3.Cross(normal, axisX).normalized;
 
