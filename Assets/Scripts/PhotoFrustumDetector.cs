@@ -36,6 +36,13 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Vector3 farBottomRight;
     private Vector3 farTopRight;
     private Vector3 farTopLeft;
+
+    // 真正供後續幾何切割使用的數學平面；Trigger Mesh 只負責收集候選物件。
+    private Plane leftBoundaryPlane;
+    private Plane rightBoundaryPlane;
+    private Plane topBoundaryPlane;
+    private Plane bottomBoundaryPlane;
+
     private bool isDetecting;
 
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
@@ -43,6 +50,11 @@ public class PhotoFrustumDetector : MonoBehaviour
     public IReadOnlyCollection<GameObject> TopCandidates => detectedBySide[(int)BoundarySide.Top];
     public IReadOnlyCollection<GameObject> BottomCandidates => detectedBySide[(int)BoundarySide.Bottom];
     public IReadOnlyCollection<GameObject> InteriorCandidates => detectedBySide[(int)BoundarySide.Interior];
+
+    public Plane LeftBoundaryPlane => leftBoundaryPlane;
+    public Plane RightBoundaryPlane => rightBoundaryPlane;
+    public Plane TopBoundaryPlane => topBoundaryPlane;
+    public Plane BottomBoundaryPlane => bottomBoundaryPlane;
 
     private void Awake()
     {
@@ -147,6 +159,12 @@ public class PhotoFrustumDetector : MonoBehaviour
         farTopRight = photoReference.TransformPoint(new Vector3(halfWidth, halfHeight, farDistance));
         farTopLeft = photoReference.TransformPoint(new Vector3(-halfWidth, halfHeight, farDistance));
 
+        // 這四個 Plane 是精確的零厚度數學邊界，與下方有厚度的 Trigger Collider 分開保存。
+        leftBoundaryPlane = new Plane(apex, farTopLeft, farBottomLeft);
+        rightBoundaryPlane = new Plane(apex, farBottomRight, farTopRight);
+        topBoundaryPlane = new Plane(apex, farTopRight, farTopLeft);
+        bottomBoundaryPlane = new Plane(apex, farBottomLeft, farBottomRight);
+
         return true;
     }
 
@@ -162,7 +180,7 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private void BuildBoundaryVolume(BoundarySide side, Vector3 a, Vector3 b, Vector3 c)
     {
-        Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+        Vector3 normal = GetBoundaryPlane(side).normal;
         Vector3 offset = normal * (boundaryThickness * 0.5f);
 
         Vector3[] worldVertices =
@@ -180,6 +198,19 @@ public class PhotoFrustumDetector : MonoBehaviour
         };
 
         CreateTriggerVolume(side.ToString(), worldVertices, triangles, (int)side);
+    }
+
+    private Plane GetBoundaryPlane(BoundarySide side)
+    {
+        switch (side)
+        {
+            case BoundarySide.Left: return leftBoundaryPlane;
+            case BoundarySide.Right: return rightBoundaryPlane;
+            case BoundarySide.Top: return topBoundaryPlane;
+            case BoundarySide.Bottom: return bottomBoundaryPlane;
+            default:
+                throw new System.ArgumentOutOfRangeException(nameof(side), side, "Interior 沒有單一邊界平面。");
+        }
     }
 
     private void BuildInteriorVolume()
