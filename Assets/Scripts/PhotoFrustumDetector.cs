@@ -40,6 +40,7 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Vector3 farTopRight;
     private Vector3 farTopLeft;
     private bool hasGeometry;
+    private bool isDetecting;
 
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
     public IReadOnlyCollection<GameObject> RightCandidates => detectedBySide[(int)BoundarySide.Right];
@@ -72,13 +73,23 @@ public class PhotoFrustumDetector : MonoBehaviour
             return;
         }
 
+        if (isDetecting)
+        {
+            Debug.LogWarning("PhotoFrustumDetector：偵測正在執行，忽略重複呼叫。", this);
+            return;
+        }
+
+        isDetecting = true;
         StartCoroutine(DetectRoutine());
     }
 
     private IEnumerator DetectRoutine()
     {
         if (!TryBuildGeometry())
+        {
+            isDetecting = false;
             yield break;
+        }
 
         ClearResults();
         RemoveOldVolumes();
@@ -98,6 +109,8 @@ public class PhotoFrustumDetector : MonoBehaviour
             $"Bottom {detectedBySide[3].Count}, Interior {detectedBySide[4].Count}",
             this
         );
+
+        isDetecting = false;
     }
 
     private bool TryBuildGeometry()
@@ -282,7 +295,8 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private void OnDrawGizmosSelected()
     {
-        if (!hasGeometry && !TryBuildGeometry())
+        // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
+        if (!TryBuildGeometry())
             return;
 
         Gizmos.color = Color.cyan;
