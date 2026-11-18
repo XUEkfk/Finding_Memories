@@ -12,9 +12,23 @@ using UnityEngine;
 )]
 public class PhotoSceneMapping : ScriptableObject
 {
+    [Header("照片來源與透視設定")]
+    [SerializeField] private Texture2D photoTexture;
+    [SerializeField, Range(1f, 179f)] private float verticalFieldOfView = 60f;
+    [SerializeField, Min(0.01f)] private float aspectRatio = 16f / 9f;
+    [SerializeField, Min(0.001f)] private float nearDistance = 0.1f;
+    [SerializeField, Min(0.01f)] private float farDistance = 10f;
+
     [Header("照片對應的 3D 物件")]
     [SerializeField] private PhotoObjectMapping[] objects;
 
+    public Texture2D PhotoTexture => photoTexture;
+    public float VerticalFieldOfView => verticalFieldOfView;
+    public float AspectRatio => photoTexture != null
+        ? (float)photoTexture.width / photoTexture.height
+        : aspectRatio;
+    public float NearDistance => nearDistance;
+    public float FarDistance => farDistance;
     public PhotoObjectMapping[] Objects => objects;
 
     /// <summary>
@@ -25,6 +39,18 @@ public class PhotoSceneMapping : ScriptableObject
         if (objects == null || objects.Length == 0)
         {
             errorMessage = "PhotoSceneMapping 沒有設定任何物件。";
+            return false;
+        }
+
+        if (verticalFieldOfView <= 0f || verticalFieldOfView >= 179f)
+        {
+            errorMessage = "照片垂直視角必須介於 0 至 179 度之間。";
+            return false;
+        }
+
+        if (AspectRatio <= 0f || nearDistance <= 0f || farDistance <= nearDistance)
+        {
+            errorMessage = "照片比例或 Near/Far 透視距離設定無效。";
             return false;
         }
 
