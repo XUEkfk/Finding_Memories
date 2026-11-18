@@ -36,7 +36,6 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Vector3 farBottomRight;
     private Vector3 farTopRight;
     private Vector3 farTopLeft;
-    private bool hasGeometry;
     private bool isDetecting;
 
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
@@ -148,7 +147,6 @@ public class PhotoFrustumDetector : MonoBehaviour
         farTopRight = photoReference.TransformPoint(new Vector3(halfWidth, halfHeight, farDistance));
         farTopLeft = photoReference.TransformPoint(new Vector3(-halfWidth, halfHeight, farDistance));
 
-        hasGeometry = true;
         return true;
     }
 
@@ -251,8 +249,17 @@ public class PhotoFrustumDetector : MonoBehaviour
             ? candidateRenderer.bounds
             : other.bounds;
 
-        float depth = Vector3.Dot(bounds.center - apex, photoReference.forward);
-        if (depth < photoGeometryData.NearDistance || depth > photoGeometryData.FarDistance)
+        // 用 Bounds 在相機前向的投影範圍判斷，避免物件中心在 Near 外、
+        // 但物件本身已跨入有效深度區間時被錯誤排除。
+        Vector3 forward = photoReference.forward;
+        float depthCenter = Vector3.Dot(bounds.center - apex, forward);
+        float depthRadius =
+            Mathf.Abs(forward.x) * bounds.extents.x +
+            Mathf.Abs(forward.y) * bounds.extents.y +
+            Mathf.Abs(forward.z) * bounds.extents.z;
+
+        if (depthCenter + depthRadius < photoGeometryData.NearDistance ||
+            depthCenter - depthRadius > photoGeometryData.FarDistance)
             return;
 
         detectedBySide[side].Add(candidate);
@@ -306,7 +313,7 @@ public class PhotoFrustumDetector : MonoBehaviour
     private void OnDrawGizmosSelected()
     {
         // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
-        if (!TryBuildGeometry())
+        if (photoReference == null || photoGeometryData == null || !TryBuildGeometry())
             return;
 
         Gizmos.color = Color.cyan;
