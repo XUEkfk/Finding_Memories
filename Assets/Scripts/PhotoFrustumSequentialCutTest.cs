@@ -59,7 +59,9 @@ public class PhotoFrustumSequentialCutTest : MonoBehaviour
 
         string[] planeNames = { "Left", "Right", "Top", "Bottom" };
 
-        Mesh currentInside = sourceFilter.sharedMesh;
+        // 使用獨立副本作為工作 Mesh，避免「整塊都在平面一側」時把原始 Mesh 當成輸出並誤刪。
+        Mesh currentInside = Instantiate(sourceFilter.sharedMesh);
+        currentInside.name = sourceFilter.sharedMesh.name + "_B2_Working";
         var outsideMeshes = new List<Mesh>();
 
         for (int i = 0; i < worldPlanes.Length; i++)
@@ -75,11 +77,13 @@ public class PhotoFrustumSequentialCutTest : MonoBehaviour
                     out Mesh positiveMesh, out Mesh negativeMesh, out string error))
                 {
                     DestroyTemporaryMeshes(outsideMeshes);
+                    if (currentInside != null) Destroy(currentInside);
                     Debug.LogError($"B2 在 {planeNames[i]} 平面切割失敗：{error}", this);
                     return;
                 }
 
                 outsideMeshes.Add(negativeMesh);
+                Destroy(currentInside);
                 currentInside = positiveMesh;
             }
             else if (side < 0)
