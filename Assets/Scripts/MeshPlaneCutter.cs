@@ -64,6 +64,36 @@ public static class MeshPlaneCutter
             uvs = new Vector2[vertices.Length];
         }
 
+        // * 切割平面必須真正穿過 Mesh 體積：至少有頂點位於平面兩側。
+        // 僅貼住表面或完全位於物件外部時，不應建立任何輸出 Mesh。
+        if (localPlane.normal.sqrMagnitude < Epsilon * Epsilon)
+        {
+            error = "切割平面法線無效。";
+            return false;
+        }
+
+        bool hasPositiveSide = false;
+        bool hasNegativeSide = false;
+
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            float distance = localPlane.GetDistanceToPoint(vertices[i]);
+
+            if (distance > Epsilon)
+                hasPositiveSide = true;
+            else if (distance < -Epsilon)
+                hasNegativeSide = true;
+
+            if (hasPositiveSide && hasNegativeSide)
+                break;
+        }
+
+        if (!hasPositiveSide || !hasNegativeSide)
+        {
+            error = "切割平面未同時穿過 Mesh 的正、負兩側；平面可能只接觸表面或位於物件外部。";
+            return false;
+        }
+
         var positive = new MeshBuilder(source.subMeshCount + 1);
         var negative = new MeshBuilder(source.subMeshCount + 1);
         var cutSegments = new List<Vector3>();
@@ -189,6 +219,18 @@ public static class MeshPlaneCutter
             return angle1.CompareTo(angle2);
         });
 
+        // * 排序後檢查截面面積，避免三個以上共線點被誤認為有效封口。
+        float twiceArea = 0f;
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vector3 current = points[i] - center;
+            Vector3 next = points[(i + 1) % points.Count] - center;
+            twiceArea += Vector3.Dot(Vector3.Cross(current, next), normal);
+        }
+
+        if (Mathf.Abs(twiceArea) <= Epsilon * Epsilon)
+            return new List<Vector3>();
+
         return points;
     }
 
@@ -213,6 +255,10 @@ public static class MeshPlaneCutter
                 p0 = p1;
                 p1 = temp;
             }
+
+            // * 略過零面積封口三角形，避免共線截面點產生破損幾何。
+            if (Vector3.Cross(p0 - center, p1 - center).sqrMagnitude <= Epsilon * Epsilon)
+                continue;
 
             Vector2 uv0 = new Vector2(
                 0.5f + Vector3.Dot(p0 - center, axisX),
