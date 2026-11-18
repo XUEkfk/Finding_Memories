@@ -108,7 +108,8 @@ public class PhotoFrustumDetector : MonoBehaviour
             return false;
         }
 
-        if (nearDistance <= 0f || farDistance <= nearDistance ||
+        if (verticalFieldOfView <= 0f || verticalFieldOfView >= 179f ||
+            nearDistance <= 0f || farDistance <= nearDistance ||
             aspectRatio <= 0f || boundaryThickness <= 0f)
         {
             Debug.LogError("PhotoFrustumDetector：透視參數無效，Far 必須大於 Near。", this);
@@ -218,6 +219,8 @@ public class PhotoFrustumDetector : MonoBehaviour
             return;
 
         Renderer candidateRenderer = candidate.GetComponent<Renderer>();
+        if (candidateRenderer == null)
+            candidateRenderer = candidate.GetComponentInChildren<Renderer>();
         if (requireMeshRenderer && candidateRenderer == null)
             return;
 
@@ -291,5 +294,35 @@ public class PhotoFrustumDetector : MonoBehaviour
         Gizmos.DrawLine(farBottomRight, farTopRight);
         Gizmos.DrawLine(farTopRight, farTopLeft);
         Gizmos.DrawLine(farTopLeft, farBottomLeft);
+
+        // 黃色線框顯示四個有厚度的邊界偵測體積。
+        Gizmos.color = Color.yellow;
+        DrawBoundaryGizmo(apex, farTopLeft, farBottomLeft);
+        DrawBoundaryGizmo(apex, farBottomRight, farTopRight);
+        DrawBoundaryGizmo(apex, farTopRight, farTopLeft);
+        DrawBoundaryGizmo(apex, farBottomLeft, farBottomRight);
+    }
+
+    private void DrawBoundaryGizmo(Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+        Vector3 offset = normal * (boundaryThickness * 0.5f);
+
+        Vector3 a1 = a - offset;
+        Vector3 b1 = b - offset;
+        Vector3 c1 = c - offset;
+        Vector3 a2 = a + offset;
+        Vector3 b2 = b + offset;
+        Vector3 c2 = c + offset;
+
+        Gizmos.DrawLine(a1, b1);
+        Gizmos.DrawLine(b1, c1);
+        Gizmos.DrawLine(c1, a1);
+        Gizmos.DrawLine(a2, b2);
+        Gizmos.DrawLine(b2, c2);
+        Gizmos.DrawLine(c2, a2);
+        Gizmos.DrawLine(a1, a2);
+        Gizmos.DrawLine(b1, b2);
+        Gizmos.DrawLine(c1, c2);
     }
 }
