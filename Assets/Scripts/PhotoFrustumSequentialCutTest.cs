@@ -59,6 +59,15 @@ public class PhotoFrustumSequentialCutTest : MonoBehaviour
 
         string[] planeNames = { "Left", "Right", "Top", "Bottom" };
 
+        for (int i = 0; i < worldPlanes.Length; i++)
+        {
+            if (worldPlanes[i].normal.sqrMagnitude < 0.9f)
+            {
+                Debug.LogError("B2 失敗：Phase A 的四個數學平面尚未建立。請先在 PhotoFrustumDetector 執行 Phase A 偵測，再執行 B2。", this);
+                return;
+            }
+        }
+
         // 使用獨立副本作為工作 Mesh，避免「整塊都在平面一側」時把原始 Mesh 當成輸出並誤刪。
         Mesh currentInside = Instantiate(sourceFilter.sharedMesh);
         currentInside.name = sourceFilter.sharedMesh.name + "_B2_Working";
