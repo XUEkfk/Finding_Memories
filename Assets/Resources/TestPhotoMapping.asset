@@ -12,6 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f5f8d4a2c1b4e8e9a7d3c5b1f0a6e21, type: 3}
   m_Name: TestPhotoMapping
   m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMapping
+  photoTexture: {fileID: 0}
+  verticalFieldOfView: 60
+  aspectRatio: 1.7777778
+  nearDistance: 0.1
+  farDistance: 10
   objects:
   - prefab: {fileID: 4867322839631245205, guid: 102829631c3ff2d44817e41b42ebef78, type: 3}
     localPosition: {x: 0, y: 0, z: 0}
