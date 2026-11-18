@@ -18,6 +18,17 @@ public class PhotoFrustumTriggerRelay : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        Register(other);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        // 以 HashSet 去重；Stay 可補足 Trigger 啟用後第一個物理步進的時序差異。
+        Register(other);
+    }
+
+    private void Register(Collider other)
+    {
         if (detector != null)
             detector.RegisterCandidate(other, side);
     }
