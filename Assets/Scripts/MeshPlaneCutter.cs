@@ -206,6 +206,14 @@ public static class MeshPlaneCutter
             Vector3 p0 = loop[i];
             Vector3 p1 = loop[(i + 1) % loop.Count];
 
+            // 確保封口三角形繞序與指定法線方向一致。
+            if (Vector3.Dot(Vector3.Cross(p0 - center, p1 - center), normal) < 0f)
+            {
+                Vector3 temp = p0;
+                p0 = p1;
+                p1 = temp;
+            }
+
             Vector2 uv0 = new Vector2(
                 0.5f + Vector3.Dot(p0 - center, axisX),
                 0.5f + Vector3.Dot(p0 - center, axisY));
