@@ -14,11 +14,8 @@ public class PhotoFrustumDetector : MonoBehaviour
     [Header("照片空間參考")]
     [SerializeField] private Transform photoReference;
 
-    [Header("照片透視設定")]
-    [SerializeField, Range(1f, 179f)] private float verticalFieldOfView = 60f;
-    [SerializeField, Min(0.01f)] private float aspectRatio = 16f / 9f;
-    [SerializeField, Min(0.001f)] private float nearDistance = 0.1f;
-    [SerializeField, Min(0.01f)] private float farDistance = 10f;
+    [Header("照片幾何資料")]
+    [SerializeField] private PhotoSceneMapping photoGeometryData;
 
     [Header("偵測設定")]
     [SerializeField, Min(0.001f)] private float boundaryThickness = 0.05f;
@@ -242,7 +239,7 @@ public class PhotoFrustumDetector : MonoBehaviour
             : other.bounds;
 
         float depth = Vector3.Dot(bounds.center - apex, photoReference.forward);
-        if (depth < nearDistance || depth > farDistance)
+        if (depth < photoGeometryData.NearDistance || depth > photoGeometryData.FarDistance)
             return;
 
         detectedBySide[side].Add(candidate);
