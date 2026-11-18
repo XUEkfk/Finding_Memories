@@ -118,16 +118,29 @@ public class PhotoFrustumDetector : MonoBehaviour
             return false;
         }
 
-        if (verticalFieldOfView <= 0f || verticalFieldOfView >= 179f ||
-            nearDistance <= 0f || farDistance <= nearDistance ||
-            aspectRatio <= 0f || boundaryThickness <= 0f)
+        if (photoGeometryData == null)
         {
-            Debug.LogError("PhotoFrustumDetector：透視參數無效，Far 必須大於 Near。", this);
+            Debug.LogError("PhotoFrustumDetector：尚未指定 PhotoSceneMapping。", this);
             return false;
         }
 
-        float halfHeight = farDistance * Mathf.Tan(verticalFieldOfView * 0.5f * Mathf.Deg2Rad);
-        float halfWidth = halfHeight * aspectRatio;
+        if (!photoGeometryData.TryValidate(out string validationError))
+        {
+            Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
+            return false;
+        }
+
+        if (boundaryThickness <= 0f)
+        {
+            Debug.LogError("PhotoFrustumDetector：Boundary Thickness 必須大於 0。", this);
+            return false;
+        }
+
+        float farDistance = photoGeometryData.FarDistance;
+        float halfHeight = farDistance * Mathf.Tan(
+            photoGeometryData.VerticalFieldOfView * 0.5f * Mathf.Deg2Rad
+        );
+        float halfWidth = halfHeight * photoGeometryData.AspectRatio;
 
         apex = photoReference.position;
         farBottomLeft = photoReference.TransformPoint(new Vector3(-halfWidth, -halfHeight, farDistance));
