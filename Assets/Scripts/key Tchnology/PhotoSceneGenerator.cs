@@ -1,18 +1,30 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 依照指定的生成位置與方向，生成照片對應的 3D 物件群組。
+/// 依照片指定的 Mapping，複製對應的完整 Geometry Package。
 /// 生成根物件不會成為照片的子物件。
 /// </summary>
 public class PhotoSceneGenerator : MonoBehaviour
 {
-    [Header("照片映射資料")]
-    [SerializeField] private PhotoSceneMapping mapping;
+    [System.Serializable]
+    private class MappingPackageBinding
+    {
+        [Tooltip("照片物件上的 PhotoSceneMappingReference 所指定的 Mapping。")]
+        public PhotoSceneMapping mapping;
 
-    [Header("測試用照片位置")]
+        [Tooltip("此 Mapping 對應的場景 GeometryPackage 根物件。")]
+        public GameObject geometryPackage;
+    }
+
+    [Header("Mapping 與 Geometry Package 配對")]
+    [SerializeField] private MappingPackageBinding[] packageBindings;
+
+    [Header("測試用照片物件（需掛上 PhotoSceneMappingReference）")]
     [SerializeField] private Transform testPhotoTransform;
 
-    private GameObject generatedRoot;
+    private readonly HashSet<int> generatedPhotoIds = new HashSet<int>();
+    private readonly List<GameObject> generatedRoots = new List<GameObject>();
 
     [ContextMenu("測試 / Generate Photo Scene")]
     private void TestGenerate()
@@ -29,10 +41,8 @@ public class PhotoSceneGenerator : MonoBehaviour
             return;
         }
 
-        if (TryGenerate(testPhotoTransform.position, testPhotoTransform.rotation))
-        {
+        if (TryGenerate(testPhotoTransform))
             Debug.Log("測試物件生成成功！", this);
-        }
     }
 
     [ContextMenu("測試 / Generate And Consume Photo")]
@@ -54,8 +64,7 @@ public class PhotoSceneGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 舊版測試介面：直接使用指定照片的 Transform。
-    /// 此介面不套用相機距離縮放。
+    /// 不套用相機透視倍率，直接使用照片物件指定的 Mapping。
     /// </summary>
     public bool TryGenerate(Transform confirmedPhotoTransform)
     {
@@ -65,22 +74,58 @@ public class PhotoSceneGenerator : MonoBehaviour
             return false;
         }
 
-        return TryGenerate(
+        PhotoSceneMappingReference mappingReference =
+            confirmedPhotoTransform.GetComponent<PhotoSceneMappingReference>();
+
+        if (mappingReference == null ||
+            !mappingReference.TryGetMapping(out PhotoSceneMapping selectedMapping))
+        {
+            Debug.LogError(
+                "PhotoSceneGenerator：照片物件缺少有效的 PhotoSceneMappingReference。",
+                this
+            );
+            return false;
+        }
+
+        return TryGenerateInternal(
             confirmedPhotoTransform.position,
-            confirmedPhotoTransform.rotation
+            confirmedPhotoTransform.rotation,
+            null,
+            null,
+            selectedMapping,
+            confirmedPhotoTransform
         );
     }
 
     /// <summary>
-    /// 舊版生成介面：不提供相機時，保留 Prefab 原始尺寸並套用 Mapping 倍率。
+    /// 舊版位置介面：只有配對清單恰好只有一筆時，才可安全判定使用哪個 Package。
+    /// 多筆配對時必須從照片物件取得 Mapping，避免生成錯誤場景。
     /// </summary>
     public bool TryGenerate(Vector3 spawnPosition, Quaternion spawnRotation)
     {
-        return TryGenerateInternal(spawnPosition, spawnRotation, null, null);
+        if (packageBindings == null || packageBindings.Length != 1 ||
+            packageBindings[0] == null || packageBindings[0].mapping == null)
+        {
+            Debug.LogError(
+                "PhotoSceneGenerator：目前有多筆或無效的 Mapping 配對，請改用帶有 PhotoSceneMappingReference 的照片物件生成。",
+                this
+            );
+            return false;
+        }
+
+        return TryGenerateInternal(
+            spawnPosition,
+            spawnRotation,
+            null,
+            null,
+            packageBindings[0].mapping,
+            null
+        );
     }
 
     /// <summary>
-    /// 正式生成介面：以相機視線方向的深度比例計算透視尺寸。
+    /// 正式生成介面：使用照片指定的 Mapping，並保留相機與照片深度檢查。
+    /// Geometry Package 是完整場景，因此不再對各子物件個別套用透視縮放。
     /// </summary>
     public bool TryGenerate(
         Vector3 spawnPosition,
@@ -90,7 +135,23 @@ public class PhotoSceneGenerator : MonoBehaviour
     {
         if (cameraReference == null || photoReference == null)
         {
-            Debug.LogError("PhotoSceneGenerator：玩家相機或對焦照片不存在，無法計算透視尺寸。", this);
+            Debug.LogError(
+                "PhotoSceneGenerator：玩家相機或對焦照片不存在，無法確認生成透視位置。",
+                this
+            );
+            return false;
+        }
+
+        PhotoSceneMappingReference mappingReference =
+            photoReference.GetComponent<PhotoSceneMappingReference>();
+
+        if (mappingReference == null ||
+            !mappingReference.TryGetMapping(out PhotoSceneMapping selectedMapping))
+        {
+            Debug.LogError(
+                "PhotoSceneGenerator：對焦照片缺少有效的 PhotoSceneMappingReference。",
+                this
+            );
             return false;
         }
 
@@ -98,117 +159,84 @@ public class PhotoSceneGenerator : MonoBehaviour
             spawnPosition,
             spawnRotation,
             cameraReference,
+            photoReference,
+            selectedMapping,
             photoReference
         );
     }
 
-    /// <summary>
-    /// 共用生成流程。
-    /// 最終尺寸 = Prefab 原始 Root Scale × Mapping 相對倍率 × 透視倍率。
-    /// 透視倍率使用相機 forward 方向的深度，不使用歐氏距離。
-    /// </summary>
     private bool TryGenerateInternal(
         Vector3 spawnPosition,
         Quaternion spawnRotation,
         Transform cameraReference,
-        Transform photoReference)
+        Transform photoReference,
+        PhotoSceneMapping selectedMapping,
+        Transform sourcePhoto)
     {
-        if (mapping == null)
+        if (selectedMapping == null)
         {
-            Debug.LogError("PhotoSceneGenerator：尚未指定 PhotoSceneMapping。", this);
+            Debug.LogError("PhotoSceneGenerator：沒有指定 PhotoSceneMapping。", this);
             return false;
         }
 
-        if (!mapping.TryValidate(out string errorMessage))
+        if (!selectedMapping.TryValidate(out string validationError))
         {
-            Debug.LogError($"PhotoSceneGenerator：{errorMessage}", this);
+            Debug.LogError($"PhotoSceneGenerator：{validationError}", this);
             return false;
         }
 
-        if (generatedRoot != null)
+        if (!TryFindPackage(selectedMapping, out GameObject sourcePackage))
+            return false;
+
+        if (sourcePhoto != null && generatedPhotoIds.Contains(sourcePhoto.GetInstanceID()))
         {
-            Debug.LogWarning(
-                "PhotoSceneGenerator：這份映射資料已經生成，避免重複生成。",
-                this
-            );
+            Debug.LogWarning("PhotoSceneGenerator：這張照片已經生成過場景。", sourcePhoto);
             return false;
         }
-
-        float photoDepth = 0f;
 
         if (cameraReference != null && photoReference != null)
         {
-            // 只計算相機視線方向上的深度，排除左右與上下偏移造成的距離誤差。
-            photoDepth = Vector3.Dot(
+            float photoDepth = Vector3.Dot(
                 photoReference.position - cameraReference.position,
                 cameraReference.forward
             );
 
             if (photoDepth <= 0.001f)
             {
-                Debug.LogError("PhotoSceneGenerator：照片位於相機後方或深度過近，無法計算透視尺寸。", this);
+                Debug.LogError(
+                    "PhotoSceneGenerator：照片位於相機後方或深度過近，無法生成。",
+                    this
+                );
                 return false;
             }
         }
 
         GameObject newRoot = new GameObject("Generated Photo Scene");
-
-        // 生成根物件保持單位縮放，避免額外影響子物件尺寸。
         newRoot.transform.SetPositionAndRotation(spawnPosition, spawnRotation);
         newRoot.transform.localScale = Vector3.one;
 
         try
         {
-            PhotoObjectMapping[] objectMappings = mapping.Objects;
+            // false 代表保留 Package 根物件原本的 Local Transform。
+            // Package 內所有子物件的相對位置、旋轉與縮放都會一併保留。
+            GameObject packageClone = Instantiate(
+                sourcePackage,
+                newRoot.transform,
+                false
+            );
 
-            for (int i = 0; i < objectMappings.Length; i++)
-            {
-                PhotoObjectMapping objectMapping = objectMappings[i];
+            packageClone.name = sourcePackage.name + "_Generated";
 
-                GameObject prefab = objectMapping.Prefab;
+            // 只移除副本上的 B2 測試元件，不影響來源 Package。
+            RemoveSequentialCutTestComponents(packageClone);
 
-                GameObject instance = Instantiate(
-                    prefab,
-                    newRoot.transform,
-                    false
-                );
+            generatedRoots.Add(newRoot);
 
-                instance.transform.localPosition = objectMapping.LocalPosition;
-                instance.transform.localRotation = objectMapping.LocalRotation;
-
-                // Mapping LocalScale 是相對於 Prefab 原始 Root Scale 的倍率。
-                Vector3 finalScale = Vector3.Scale(
-                    prefab.transform.localScale,
-                    objectMapping.LocalScale
-                );
-
-                if (cameraReference != null && photoReference != null)
-                {
-                    // 使用物件實際生成位置計算相機視線方向深度。
-                    float objectDepth = Vector3.Dot(
-                        instance.transform.position - cameraReference.position,
-                        cameraReference.forward
-                    );
-
-                    if (objectDepth <= 0.001f)
-                    {
-                        throw new System.InvalidOperationException(
-                            $"第 {i + 1} 個物件位於相機後方或深度過近，無法計算透視尺寸。"
-                        );
-                    }
-
-                    // 遠離相機的物件依深度比例放大；靠近相機的物件依比例縮小。
-                    float perspectiveMultiplier = objectDepth / photoDepth;
-                    finalScale *= perspectiveMultiplier;
-                }
-
-                instance.transform.localScale = finalScale;
-            }
-
-            generatedRoot = newRoot;
+            if (sourcePhoto != null)
+                generatedPhotoIds.Add(sourcePhoto.GetInstanceID());
 
             Debug.Log(
-                $"PhotoSceneGenerator：成功生成 {objectMappings.Length} 個物件。",
+                $"PhotoSceneGenerator：成功生成 Package「{sourcePackage.name}」，使用 Mapping「{selectedMapping.name}」。",
                 this
             );
 
@@ -216,7 +244,6 @@ public class PhotoSceneGenerator : MonoBehaviour
         }
         catch (System.Exception exception)
         {
-            // 生成失敗，清除已經建立的物件。
             if (Application.isPlaying)
                 Destroy(newRoot);
             else
@@ -224,6 +251,82 @@ public class PhotoSceneGenerator : MonoBehaviour
 
             Debug.LogException(exception, this);
             return false;
+        }
+    }
+
+    private bool TryFindPackage(
+        PhotoSceneMapping selectedMapping,
+        out GameObject sourcePackage)
+    {
+        sourcePackage = null;
+
+        if (packageBindings == null || packageBindings.Length == 0)
+        {
+            Debug.LogError("PhotoSceneGenerator：尚未設定 Mapping 與 Geometry Package 配對清單。", this);
+            return false;
+        }
+
+        int matchCount = 0;
+
+        for (int i = 0; i < packageBindings.Length; i++)
+        {
+            MappingPackageBinding binding = packageBindings[i];
+
+            if (binding == null || binding.mapping == null)
+            {
+                Debug.LogError($"PhotoSceneGenerator：第 {i + 1} 筆配對缺少 Mapping。", this);
+                return false;
+            }
+
+            if (binding.geometryPackage == null)
+            {
+                Debug.LogError($"PhotoSceneGenerator：第 {i + 1} 筆配對缺少 Geometry Package。", this);
+                return false;
+            }
+
+            if (binding.mapping == selectedMapping)
+            {
+                matchCount++;
+                sourcePackage = binding.geometryPackage;
+            }
+        }
+
+        if (matchCount == 0)
+        {
+            Debug.LogError(
+                $"PhotoSceneGenerator：配對清單中找不到 Mapping「{selectedMapping.name}」對應的 Geometry Package。",
+                this
+            );
+            return false;
+        }
+
+        if (matchCount > 1)
+        {
+            sourcePackage = null;
+            Debug.LogError(
+                $"PhotoSceneGenerator：Mapping「{selectedMapping.name}」被重複配對，請保留唯一一筆。",
+                this
+            );
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void RemoveSequentialCutTestComponents(GameObject packageClone)
+    {
+        PhotoFrustumSequentialCutTest[] testComponents =
+            packageClone.GetComponentsInChildren<PhotoFrustumSequentialCutTest>(true);
+
+        for (int i = 0; i < testComponents.Length; i++)
+        {
+            if (testComponents[i] == null)
+                continue;
+
+            if (Application.isPlaying)
+                Destroy(testComponents[i]);
+            else
+                DestroyImmediate(testComponents[i]);
         }
     }
 
