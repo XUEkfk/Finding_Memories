@@ -1,0 +1,390 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Phase A：依照片透視設定建立四個邊界偵測體積與中央視錐體積。
+/// 此元件只收集候選 Mesh，不執行 Mesh Cutting 或場景替換。
+/// </summary>
+[DisallowMultipleComponent]
+public class PhotoFrustumDetector : MonoBehaviour
+{
+    private enum BoundarySide { Left = 0, Right = 1, Top = 2, Bottom = 3, Interior = 4 }
+
+    [Header("照片空間參考")]
+    [SerializeField] private Transform photoReference;
+
+    [Header("照片幾何資料")]
+    [SerializeField] private PhotoSceneMapping photoGeometryData;
+
+    [Header("偵測設定")]
+    [SerializeField, Min(0.001f)] private float boundaryThickness = 0.05f;
+    [SerializeField] private LayerMask detectableLayers = ~0;
+    [SerializeField] private bool requireMeshRenderer = true;
+
+    private readonly HashSet<GameObject>[] detectedBySide =
+    {
+        new HashSet<GameObject>(), new HashSet<GameObject>(),
+        new HashSet<GameObject>(), new HashSet<GameObject>(),
+        new HashSet<GameObject>()
+    };
+
+    private readonly List<GameObject> volumeObjects = new List<GameObject>();
+    private Rigidbody triggerBody;
+    private Vector3 apex;
+    private Vector3 farBottomLeft;
+    private Vector3 farBottomRight;
+    private Vector3 farTopRight;
+    private Vector3 farTopLeft;
+
+    // 真正供後續幾何切割使用的數學平面；Trigger Mesh 只負責收集候選物件。
+    private Plane leftBoundaryPlane;
+    private Plane rightBoundaryPlane;
+    private Plane topBoundaryPlane;
+    private Plane bottomBoundaryPlane;
+
+    private bool isDetecting;
+
+    public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
+    public IReadOnlyCollection<GameObject> RightCandidates => detectedBySide[(int)BoundarySide.Right];
+    public IReadOnlyCollection<GameObject> TopCandidates => detectedBySide[(int)BoundarySide.Top];
+    public IReadOnlyCollection<GameObject> BottomCandidates => detectedBySide[(int)BoundarySide.Bottom];
+    public IReadOnlyCollection<GameObject> InteriorCandidates => detectedBySide[(int)BoundarySide.Interior];
+
+    public Plane LeftBoundaryPlane => leftBoundaryPlane;
+    public Plane RightBoundaryPlane => rightBoundaryPlane;
+    public Plane TopBoundaryPlane => topBoundaryPlane;
+    public Plane BottomBoundaryPlane => bottomBoundaryPlane;
+
+    private void Awake()
+    {
+        if (photoReference == null)
+            photoReference = transform;
+
+        triggerBody = GetComponent<Rigidbody>();
+        if (triggerBody == null)
+            triggerBody = gameObject.AddComponent<Rigidbody>();
+
+        triggerBody.isKinematic = true;
+        triggerBody.useGravity = false;
+    }
+
+    /// <summary>
+    /// 在 Play Mode 執行一次偵測。等待物理系統完成 Trigger 更新後關閉偵測體積。
+    /// </summary>
+    [ContextMenu("Phase A / Build Frustum And Detect")]
+    public void RunDetection()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning("PhotoFrustumDetector 需要在 Play Mode 執行。", this);
+            return;
+        }
+
+        if (isDetecting)
+        {
+            Debug.LogWarning("PhotoFrustumDetector：偵測正在執行，忽略重複呼叫。", this);
+            return;
+        }
+
+        isDetecting = true;
+        StartCoroutine(DetectRoutine());
+    }
+
+    private IEnumerator DetectRoutine()
+    {
+        if (!TryBuildGeometry())
+        {
+            isDetecting = false;
+            yield break;
+        }
+
+        ClearResults();
+        RemoveOldVolumes();
+        BuildVolumes();
+
+        Physics.SyncTransforms();
+
+        // Trigger 事件在物理步進時送出；等待兩次 FixedUpdate，避免只等一個 Render Frame。
+        yield return new WaitForFixedUpdate();
+        yield return new WaitForFixedUpdate();
+
+        SetVolumesEnabled(false);
+
+        Debug.Log(
+            $"Photo Frustum Detection 完成：Left {detectedBySide[0].Count}, " +
+            $"Right {detectedBySide[1].Count}, Top {detectedBySide[2].Count}, " +
+            $"Bottom {detectedBySide[3].Count}, Interior {detectedBySide[4].Count}",
+            this
+        );
+
+        isDetecting = false;
+    }
+
+    private bool TryBuildGeometry()
+    {
+        if (photoReference == null)
+        {
+            Debug.LogError("PhotoFrustumDetector：缺少 Photo Reference。", this);
+            return false;
+        }
+
+        if (photoGeometryData == null)
+        {
+            Debug.LogError("PhotoFrustumDetector：尚未指定 PhotoSceneMapping。", this);
+            return false;
+        }
+
+        if (!photoGeometryData.TryValidate(out string validationError))
+        {
+            Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
+            return false;
+        }
+
+        if (boundaryThickness <= 0f)
+        {
+            Debug.LogError("PhotoFrustumDetector：Boundary Thickness 必須大於 0。", this);
+            return false;
+        }
+
+        float farDistance = photoGeometryData.FarDistance;
+        float halfHeight = farDistance * Mathf.Tan(
+            photoGeometryData.VerticalFieldOfView * 0.5f * Mathf.Deg2Rad
+        );
+        float halfWidth = halfHeight * photoGeometryData.AspectRatio;
+
+        apex = photoReference.position;
+        farBottomLeft = photoReference.TransformPoint(new Vector3(-halfWidth, -halfHeight, farDistance));
+        farBottomRight = photoReference.TransformPoint(new Vector3(halfWidth, -halfHeight, farDistance));
+        farTopRight = photoReference.TransformPoint(new Vector3(halfWidth, halfHeight, farDistance));
+        farTopLeft = photoReference.TransformPoint(new Vector3(-halfWidth, halfHeight, farDistance));
+
+        // 這四個 Plane 是精確的零厚度數學邊界，與下方有厚度的 Trigger Collider 分開保存。
+        leftBoundaryPlane = new Plane(apex, farTopLeft, farBottomLeft);
+        rightBoundaryPlane = new Plane(apex, farBottomRight, farTopRight);
+        topBoundaryPlane = new Plane(apex, farTopRight, farTopLeft);
+        bottomBoundaryPlane = new Plane(apex, farBottomLeft, farBottomRight);
+
+        return true;
+    }
+
+    private void BuildVolumes()
+    {
+        BuildBoundaryVolume(BoundarySide.Left, apex, farTopLeft, farBottomLeft);
+        BuildBoundaryVolume(BoundarySide.Right, apex, farBottomRight, farTopRight);
+        BuildBoundaryVolume(BoundarySide.Top, apex, farTopRight, farTopLeft);
+        BuildBoundaryVolume(BoundarySide.Bottom, apex, farBottomLeft, farBottomRight);
+        BuildInteriorVolume();
+        SetVolumesEnabled(true);
+    }
+
+    private void BuildBoundaryVolume(BoundarySide side, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 normal = GetBoundaryPlane(side).normal;
+        Vector3 offset = normal * (boundaryThickness * 0.5f);
+
+        Vector3[] worldVertices =
+        {
+            a - offset, b - offset, c - offset,
+            a + offset, b + offset, c + offset
+        };
+
+        int[] triangles =
+        {
+            0, 1, 2, 3, 5, 4,
+            0, 3, 4, 0, 4, 1,
+            1, 4, 5, 1, 5, 2,
+            2, 5, 3, 2, 3, 0
+        };
+
+        CreateTriggerVolume(side.ToString(), worldVertices, triangles, (int)side);
+    }
+
+    private Plane GetBoundaryPlane(BoundarySide side)
+    {
+        switch (side)
+        {
+            case BoundarySide.Left: return leftBoundaryPlane;
+            case BoundarySide.Right: return rightBoundaryPlane;
+            case BoundarySide.Top: return topBoundaryPlane;
+            case BoundarySide.Bottom: return bottomBoundaryPlane;
+            default:
+                throw new System.ArgumentOutOfRangeException(nameof(side), side, "Interior 沒有單一邊界平面。");
+        }
+    }
+
+    private void BuildInteriorVolume()
+    {
+        Vector3[] worldVertices =
+        {
+            apex, farBottomLeft, farBottomRight, farTopRight, farTopLeft
+        };
+
+        int[] triangles =
+        {
+            0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1,
+            1, 4, 3, 1, 3, 2
+        };
+
+        CreateTriggerVolume("Interior", worldVertices, triangles, (int)BoundarySide.Interior);
+    }
+
+    private void CreateTriggerVolume(string volumeName, Vector3[] worldVertices, int[] triangles, int side)
+    {
+        GameObject volume = new GameObject("Frustum_" + volumeName);
+        volume.transform.SetParent(transform, false);
+        volume.transform.localPosition = Vector3.zero;
+        volume.transform.localRotation = Quaternion.identity;
+        volume.transform.localScale = Vector3.one;
+
+        Vector3[] localVertices = new Vector3[worldVertices.Length];
+        for (int i = 0; i < worldVertices.Length; i++)
+            localVertices[i] = transform.InverseTransformPoint(worldVertices[i]);
+
+        Mesh mesh = new Mesh { name = "Frustum_" + volumeName + "_DetectionMesh" };
+        mesh.vertices = localVertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateBounds();
+
+        MeshCollider meshCollider = volume.AddComponent<MeshCollider>();
+        meshCollider.sharedMesh = mesh;
+        meshCollider.convex = true;
+        meshCollider.isTrigger = true;
+        meshCollider.enabled = false;
+
+        PhotoFrustumTriggerRelay relay = volume.AddComponent<PhotoFrustumTriggerRelay>();
+        relay.Initialize(this, side);
+
+        volumeObjects.Add(volume);
+    }
+
+    internal void RegisterCandidate(Collider other, int side)
+    {
+        if (other == null || side < 0 || side >= detectedBySide.Length)
+            return;
+
+        GameObject candidate = ResolveCandidate(other);
+        if (candidate == null)
+            return;
+
+        if ((detectableLayers.value & (1 << candidate.layer)) == 0)
+            return;
+
+        Renderer candidateRenderer = candidate.GetComponent<Renderer>();
+        if (candidateRenderer == null)
+            candidateRenderer = candidate.GetComponentInChildren<Renderer>();
+        if (requireMeshRenderer && candidateRenderer == null)
+            return;
+
+        Bounds bounds = candidateRenderer != null
+            ? candidateRenderer.bounds
+            : other.bounds;
+
+        // 用 Bounds 在相機前向的投影範圍判斷，避免物件中心在 Near 外、
+        // 但物件本身已跨入有效深度區間時被錯誤排除。
+        Vector3 forward = photoReference.forward;
+        float depthCenter = Vector3.Dot(bounds.center - apex, forward);
+        float depthRadius =
+            Mathf.Abs(forward.x) * bounds.extents.x +
+            Mathf.Abs(forward.y) * bounds.extents.y +
+            Mathf.Abs(forward.z) * bounds.extents.z;
+
+        if (depthCenter + depthRadius < photoGeometryData.NearDistance ||
+            depthCenter - depthRadius > photoGeometryData.FarDistance)
+            return;
+
+        detectedBySide[side].Add(candidate);
+    }
+
+    private GameObject ResolveCandidate(Collider other)
+    {
+        if (other.attachedRigidbody != null)
+        {
+            MeshFilter rigidbodyMesh = other.attachedRigidbody.GetComponent<MeshFilter>();
+            if (rigidbodyMesh != null)
+                return rigidbodyMesh.gameObject;
+        }
+
+        MeshFilter meshFilter = other.GetComponentInParent<MeshFilter>();
+        if (meshFilter == null)
+            return null;
+
+        return meshFilter.gameObject;
+    }
+
+    private void ClearResults()
+    {
+        foreach (HashSet<GameObject> result in detectedBySide)
+            result.Clear();
+    }
+
+    private void RemoveOldVolumes()
+    {
+        for (int i = volumeObjects.Count - 1; i >= 0; i--)
+        {
+            if (volumeObjects[i] != null)
+                Destroy(volumeObjects[i]);
+        }
+        volumeObjects.Clear();
+    }
+
+    private void SetVolumesEnabled(bool enabledState)
+    {
+        foreach (GameObject volume in volumeObjects)
+        {
+            if (volume == null)
+                continue;
+
+            MeshCollider meshCollider = volume.GetComponent<MeshCollider>();
+            if (meshCollider != null)
+                meshCollider.enabled = enabledState;
+        }
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
+        if (photoReference == null || photoGeometryData == null || !TryBuildGeometry())
+            return;
+
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawLine(apex, farBottomLeft);
+        Gizmos.DrawLine(apex, farBottomRight);
+        Gizmos.DrawLine(apex, farTopRight);
+        Gizmos.DrawLine(apex, farTopLeft);
+        Gizmos.DrawLine(farBottomLeft, farBottomRight);
+        Gizmos.DrawLine(farBottomRight, farTopRight);
+        Gizmos.DrawLine(farTopRight, farTopLeft);
+        Gizmos.DrawLine(farTopLeft, farBottomLeft);
+
+        // 黃色線框顯示四個有厚度的邊界偵測體積。
+        Gizmos.color = Color.yellow;
+        DrawBoundaryGizmo(apex, farTopLeft, farBottomLeft);
+        DrawBoundaryGizmo(apex, farBottomRight, farTopRight);
+        DrawBoundaryGizmo(apex, farTopRight, farTopLeft);
+        DrawBoundaryGizmo(apex, farBottomLeft, farBottomRight);
+    }
+
+    private void DrawBoundaryGizmo(Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+        Vector3 offset = normal * (boundaryThickness * 0.5f);
+
+        Vector3 a1 = a - offset;
+        Vector3 b1 = b - offset;
+        Vector3 c1 = c - offset;
+        Vector3 a2 = a + offset;
+        Vector3 b2 = b + offset;
+        Vector3 c2 = c + offset;
+
+        Gizmos.DrawLine(a1, b1);
+        Gizmos.DrawLine(b1, c1);
+        Gizmos.DrawLine(c1, a1);
+        Gizmos.DrawLine(a2, b2);
+        Gizmos.DrawLine(b2, c2);
+        Gizmos.DrawLine(c2, a2);
+        Gizmos.DrawLine(a1, a2);
+        Gizmos.DrawLine(b1, b2);
+        Gizmos.DrawLine(c1, c2);
+    }
+}

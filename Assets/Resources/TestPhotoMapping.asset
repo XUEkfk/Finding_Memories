@@ -12,16 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f5f8d4a2c1b4e8e9a7d3c5b1f0a6e21, type: 3}
   m_Name: TestPhotoMapping
   m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMapping
-  objects:
-  - prefab: {fileID: 4867322839631245205, guid: 102829631c3ff2d44817e41b42ebef78, type: 3}
-    localPosition: {x: 0, y: 0, z: 0}
-    localEulerAngles: {x: 0, y: 0, z: 0}
-    localScale: {x: 1, y: 1, z: 1}
-  - prefab: {fileID: 7774994359079024460, guid: 0d43ce832c357a945b1f0b61e8aabd62, type: 3}
-    localPosition: {x: 1, y: 1, z: 0}
-    localEulerAngles: {x: 0, y: 0, z: 0}
-    localScale: {x: 1, y: 1, z: 1}
-  - prefab: {fileID: 7774994359079024460, guid: 0d43ce832c357a945b1f0b61e8aabd62, type: 3}
-    localPosition: {x: 5, y: 0, z: 0}
-    localEulerAngles: {x: 0, y: 45, z: 0}
-    localScale: {x: 2, y: 2, z: 1}
+  photoTexture: {fileID: 2800000, guid: 382df89af99b9f2459dd19206e68a63d, type: 3}
+  verticalFieldOfView: 60
+  aspectRatio: 1.7777778
+  nearDistance: 0.1
+  farDistance: 10
