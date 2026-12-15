@@ -691,7 +691,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!81 &221688925
 AudioListener:
   m_ObjectHideFlags: 0
@@ -699,7 +699,7 @@ AudioListener:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 221688924}
-  m_Enabled: 1
+  m_Enabled: 0
 --- !u!20 &221688926
 Camera:
   m_ObjectHideFlags: 0
@@ -742,7 +742,7 @@ Camera:
     m_Bits: 4294967295
   m_RenderingPath: -1
   m_TargetTexture: {fileID: 0}
-  m_TargetDisplay: 0
+  m_TargetDisplay: 1
   m_TargetEye: 3
   m_HDR: 1
   m_AllowMSAA: 1
@@ -14187,6 +14187,7 @@ GameObject:
   - component: {fileID: 8485507356239980822}
   - component: {fileID: 393630079936284031}
   - component: {fileID: 8798725470136505489}
+  - component: {fileID: 8798725470136505490}
   m_Layer: 0
   m_Name: SM_LPI_Table_Dining_01.001
   m_TagString: Untagged
@@ -14201,7 +14202,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8798725470136505488}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7f4c9b2a6d1e4f8c9a3b5d7e1f2a6c80, type: 3}
   m_Name: 
@@ -14209,6 +14210,20 @@ MonoBehaviour:
   frustumDetector: {fileID: 95316935}
   capMaterial: {fileID: 2100000, guid: d1a5903867c8f0a4a8a94c3fe36dad11, type: 2}
   hideOriginalAfterSuccess: 0
+--- !u!114 &8798725470136505490
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8798725470136505488}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b42e9c7f5d3a4082a6e1947cb3d8f025, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MeshFrustumCutterCoreTest
+  frustumDetector: {fileID: 95316935}
+  sourceFilter: {fileID: 649043640286451147}
 --- !u!64 &8800729229936674178
 MeshCollider:
   m_ObjectHideFlags: 0
