@@ -389,7 +389,8 @@ public class PhotoFrustumDetector : MonoBehaviour
     private void OnDrawGizmosSelected()
     {
         // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
-        if (photoReference == null || photoGeometryData == null || !TryBuildGeometry())
+        if ((captureCamera == null && (photoReference == null || photoGeometryData == null)) ||
+            !TryBuildGeometry())
             return;
 
         Gizmos.color = Color.cyan;
