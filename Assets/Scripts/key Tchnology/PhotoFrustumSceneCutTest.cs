@@ -3,9 +3,8 @@ using UnityEngine;
 
 /// <summary>
 /// Scene-level B2 integration test.
-/// Collects candidates from PhotoFrustumDetector, removes duplicates,
-/// then applies the four frustum planes to each candidate Mesh.
-/// Original scene objects are never hidden or deleted.
+/// Collects and deduplicates candidates, then delegates geometry cutting
+/// to MeshFrustumCutter. Original scene objects are never hidden or deleted.
 /// </summary>
 [DisallowMultipleComponent]
 public class PhotoFrustumSceneCutTest : MonoBehaviour
@@ -18,11 +17,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
     private readonly HashSet<GameObject> candidates = new HashSet<GameObject>();
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
-
-    private static readonly string[] PlaneNames =
-    {
-        "Left", "Right", "Top", "Bottom"
-    };
 
     [ContextMenu("B2 / Cut All Detected Scene Candidates")]
     public void CutAllDetectedCandidates()
@@ -92,8 +86,8 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 continue;
             }
 
-            if (TryCutCandidate(candidate, sourceFilter, sourceRenderer, worldPlanes,
-                out int candidateInsideCount, out int candidateOutsideCount))
+            if (TryCutCandidate(candidate, sourceFilter, sourceRenderer,
+                worldPlanes, out int candidateInsideCount, out int candidateOutsideCount))
             {
                 successCount++;
                 insideCount += candidateInsideCount;
@@ -143,58 +137,27 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         insideCount = 0;
         outsideCount = 0;
 
-        Mesh currentInside = Instantiate(sourceFilter.sharedMesh);
-        currentInside.name = sourceFilter.sharedMesh.name + "_SceneCut_Working";
-
-        var outsideMeshes = new List<Mesh>();
-
-        for (int i = 0; i < worldPlanes.Length; i++)
+        if (!MeshFrustumCutter.TryCut(
+            sourceFilter.sharedMesh,
+            source.transform,
+            worldPlanes,
+            MeshCutRetainSide.Both,
+            out MeshFrustumCutResult cutResult,
+            out string error))
         {
-            Plane localPlane = TransformPlaneToLocal(worldPlanes[i], source.transform);
-            int side = ClassifyMeshSide(currentInside, localPlane);
-
-            if (side == 0)
-            {
-                if (!MeshPlaneCutter.TryCut(
-                    currentInside,
-                    localPlane,
-                    out Mesh positiveMesh,
-                    out Mesh negativeMesh,
-                    out string error))
-                {
-                    DestroyTemporaryMeshes(outsideMeshes);
-                    if (currentInside != null)
-                        Destroy(currentInside);
-
-                    Debug.LogError(
-                        $"Scene Cut：{source.name} 在 {PlaneNames[i]} 平面切割失敗：{error}",
-                        source);
-                    return false;
-                }
-
-                outsideMeshes.Add(negativeMesh);
-                Destroy(currentInside);
-                currentInside = positiveMesh;
-            }
-            else if (side < 0)
-            {
-                // Entire mesh is outside the current frustum half-space.
-                outsideMeshes.Add(currentInside);
-                currentInside = null;
-                break;
-            }
-            // side > 0: the whole mesh remains inside this half-space.
+            Debug.LogError($"Scene Cut：{source.name} 切割失敗：{error}", source);
+            return false;
         }
 
-        if (currentInside != null)
+        if (cutResult.InsideMesh != null)
         {
-            CreateResult(source, "Inside_Final", currentInside, sourceRenderer);
+            CreateResult(source, "Inside_Final", cutResult.InsideMesh, sourceRenderer);
             insideCount = 1;
         }
 
-        for (int i = 0; i < outsideMeshes.Count; i++)
+        for (int i = 0; i < cutResult.OutsideMeshes.Count; i++)
         {
-            CreateResult(source, $"Outside_{i + 1}", outsideMeshes[i], sourceRenderer);
+            CreateResult(source, "Outside_" + (i + 1), cutResult.OutsideMeshes[i], sourceRenderer);
             outsideCount++;
         }
 
@@ -203,51 +166,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             source);
 
         return true;
-    }
-
-    /// <summary>
-    /// Returns 1 when all vertices are on the positive side,
-    /// -1 when all are on the negative side, and 0 when the plane crosses the mesh.
-    /// </summary>
-    private static int ClassifyMeshSide(Mesh mesh, Plane plane)
-    {
-        bool hasPositive = false;
-        bool hasNegative = false;
-        Vector3[] vertices = mesh.vertices;
-
-        for (int i = 0; i < vertices.Length; i++)
-        {
-            float distance = plane.GetDistanceToPoint(vertices[i]);
-
-            if (distance > 0.00001f)
-                hasPositive = true;
-            else if (distance < -0.00001f)
-                hasNegative = true;
-
-            if (hasPositive && hasNegative)
-                return 0;
-        }
-
-        if (hasNegative && !hasPositive)
-            return -1;
-
-        return 1;
-    }
-
-    /// <summary>
-    /// Converts a world-space plane to the target mesh's local space.
-    /// The transpose of localToWorldMatrix is required for the plane normal,
-    /// including when the target has non-uniform scale.
-    /// </summary>
-    private static Plane TransformPlaneToLocal(Plane worldPlane, Transform target)
-    {
-        Vector3 worldPoint = -worldPlane.distance * worldPlane.normal;
-        Vector3 localPoint = target.InverseTransformPoint(worldPoint);
-
-        Matrix4x4 normalMatrix = target.localToWorldMatrix.transpose;
-        Vector3 localNormal = normalMatrix.MultiplyVector(worldPlane.normal).normalized;
-
-        return new Plane(localNormal, localPoint);
     }
 
     private void CreateResult(
@@ -311,14 +229,5 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         generatedObjects.Clear();
         Debug.Log("Scene Cut 測試輸出已清除；原始場景物件未受影響。", this);
-    }
-
-    private static void DestroyTemporaryMeshes(List<Mesh> meshes)
-    {
-        for (int i = 0; i < meshes.Count; i++)
-        {
-            if (meshes[i] != null)
-                Destroy(meshes[i]);
-        }
     }
 }
