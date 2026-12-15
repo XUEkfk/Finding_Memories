@@ -81,7 +81,7 @@ public static class MeshFrustumCutter
             }
         }
 
-        Mesh workingMesh = Instantiate(source);
+        Mesh workingMesh = Object.Instantiate(source);
         workingMesh.name = source.name + "_FrustumCut_Working";
         var outsideMeshes = new List<Mesh>();
 
