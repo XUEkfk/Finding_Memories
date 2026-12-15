@@ -11,10 +11,13 @@ public class PhotoFrustumDetector : MonoBehaviour
 {
     private enum BoundarySide { Left = 0, Right = 1, Top = 2, Bottom = 3, Interior = 4 }
 
-    [Header("照片空間參考")]
+    [Header("相機來源（指定後優先使用 Camera 實際參數）")]
+    [SerializeField] private Camera captureCamera;
+
+    [Header("舊版照片空間參考（未指定 Capture Camera 時使用）")]
     [SerializeField] private Transform photoReference;
 
-    [Header("照片幾何資料")]
+    [Header("舊版照片幾何資料（未指定 Capture Camera 時使用）")]
     [SerializeField] private PhotoSceneMapping photoGeometryData;
 
     [Header("偵測設定")]
@@ -36,6 +39,9 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Vector3 farBottomRight;
     private Vector3 farTopRight;
     private Vector3 farTopLeft;
+    private Transform frustumReference;
+    private float currentNearDistance;
+    private float currentFarDistance;
 
     // 真正供後續幾何切割使用的數學平面；Trigger Mesh 只負責收集候選物件。
     private Plane leftBoundaryPlane;
@@ -123,22 +129,57 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private bool TryBuildGeometry()
     {
-        if (photoReference == null)
-        {
-            Debug.LogError("PhotoFrustumDetector：缺少 Photo Reference。", this);
-            return false;
-        }
+        float verticalFieldOfView;
+        float aspectRatio;
 
-        if (photoGeometryData == null)
+        if (captureCamera != null)
         {
-            Debug.LogError("PhotoFrustumDetector：尚未指定 PhotoSceneMapping。", this);
-            return false;
-        }
+            if (captureCamera.orthographic)
+            {
+                Debug.LogError("PhotoFrustumDetector：目前只支援透視相機，Capture Camera 不可使用 Orthographic。", this);
+                return false;
+            }
 
-        if (!photoGeometryData.TryValidate(out string validationError))
+            frustumReference = captureCamera.transform;
+            verticalFieldOfView = captureCamera.fieldOfView;
+            aspectRatio = captureCamera.aspect;
+            currentNearDistance = captureCamera.nearClipPlane;
+            currentFarDistance = captureCamera.farClipPlane;
+
+            if (!IsFinite(verticalFieldOfView) || verticalFieldOfView <= 0f || verticalFieldOfView >= 179f ||
+                !IsFinite(aspectRatio) || aspectRatio <= 0f ||
+                !IsFinite(currentNearDistance) || !IsFinite(currentFarDistance) ||
+                currentNearDistance <= 0f || currentFarDistance <= currentNearDistance)
+            {
+                Debug.LogError("PhotoFrustumDetector：Capture Camera 的 FOV、Aspect、Near/Far 參數無效。", this);
+                return false;
+            }
+        }
+        else
         {
-            Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
-            return false;
+            if (photoReference == null)
+            {
+                Debug.LogError("PhotoFrustumDetector：未指定 Capture Camera，也缺少舊版 Photo Reference。", this);
+                return false;
+            }
+
+            if (photoGeometryData == null)
+            {
+                Debug.LogError("PhotoFrustumDetector：未指定 Capture Camera，也缺少舊版 PhotoSceneMapping。", this);
+                return false;
+            }
+
+            if (!photoGeometryData.TryValidate(out string validationError))
+            {
+                Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
+                return false;
+            }
+
+            frustumReference = photoReference;
+            verticalFieldOfView = photoGeometryData.VerticalFieldOfView;
+            aspectRatio = photoGeometryData.AspectRatio;
+            currentNearDistance = photoGeometryData.NearDistance;
+            currentFarDistance = photoGeometryData.FarDistance;
         }
 
         if (boundaryThickness <= 0f)
@@ -147,17 +188,16 @@ public class PhotoFrustumDetector : MonoBehaviour
             return false;
         }
 
-        float farDistance = photoGeometryData.FarDistance;
-        float halfHeight = farDistance * Mathf.Tan(
-            photoGeometryData.VerticalFieldOfView * 0.5f * Mathf.Deg2Rad
+        float halfHeight = currentFarDistance * Mathf.Tan(
+            verticalFieldOfView * 0.5f * Mathf.Deg2Rad
         );
-        float halfWidth = halfHeight * photoGeometryData.AspectRatio;
+        float halfWidth = halfHeight * aspectRatio;
 
-        apex = photoReference.position;
-        farBottomLeft = photoReference.TransformPoint(new Vector3(-halfWidth, -halfHeight, farDistance));
-        farBottomRight = photoReference.TransformPoint(new Vector3(halfWidth, -halfHeight, farDistance));
-        farTopRight = photoReference.TransformPoint(new Vector3(halfWidth, halfHeight, farDistance));
-        farTopLeft = photoReference.TransformPoint(new Vector3(-halfWidth, halfHeight, farDistance));
+        apex = frustumReference.position;
+        farBottomLeft = frustumReference.TransformPoint(new Vector3(-halfWidth, -halfHeight, currentFarDistance));
+        farBottomRight = frustumReference.TransformPoint(new Vector3(halfWidth, -halfHeight, currentFarDistance));
+        farTopRight = frustumReference.TransformPoint(new Vector3(halfWidth, halfHeight, currentFarDistance));
+        farTopLeft = frustumReference.TransformPoint(new Vector3(-halfWidth, halfHeight, currentFarDistance));
 
         // 這四個 Plane 是精確的零厚度數學邊界，與下方有厚度的 Trigger Collider 分開保存。
         leftBoundaryPlane = new Plane(apex, farTopLeft, farBottomLeft);
@@ -282,15 +322,15 @@ public class PhotoFrustumDetector : MonoBehaviour
 
         // 用 Bounds 在相機前向的投影範圍判斷，避免物件中心在 Near 外、
         // 但物件本身已跨入有效深度區間時被錯誤排除。
-        Vector3 forward = photoReference.forward;
+        Vector3 forward = frustumReference.forward;
         float depthCenter = Vector3.Dot(bounds.center - apex, forward);
         float depthRadius =
             Mathf.Abs(forward.x) * bounds.extents.x +
             Mathf.Abs(forward.y) * bounds.extents.y +
             Mathf.Abs(forward.z) * bounds.extents.z;
 
-        if (depthCenter + depthRadius < photoGeometryData.NearDistance ||
-            depthCenter - depthRadius > photoGeometryData.FarDistance)
+        if (depthCenter + depthRadius < currentNearDistance ||
+            depthCenter - depthRadius > currentFarDistance)
             return;
 
         detectedBySide[side].Add(candidate);
@@ -339,6 +379,11 @@ public class PhotoFrustumDetector : MonoBehaviour
             if (meshCollider != null)
                 meshCollider.enabled = enabledState;
         }
+    }
+
+    private static bool IsFinite(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
     }
 
     private void OnDrawGizmosSelected()
