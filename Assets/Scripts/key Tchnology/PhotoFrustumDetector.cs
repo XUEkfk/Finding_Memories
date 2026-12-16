@@ -62,6 +62,9 @@ public class PhotoFrustumDetector : MonoBehaviour
     public Plane TopBoundaryPlane => topBoundaryPlane;
     public Plane BottomBoundaryPlane => bottomBoundaryPlane;
 
+    // * 提供 Phase A 使用的 Capture Camera，供幾何座標轉換使用。
+    public Camera CaptureCamera => captureCamera;
+
     private void Awake()
     {
         if (photoReference == null)
