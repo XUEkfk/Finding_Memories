@@ -36,6 +36,13 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return;
         }
 
+        // * 相機座標轉換需要明確的 Capture Camera。
+        if (frustumDetector.CaptureCamera == null)
+        {
+            Debug.LogError("Scene Cut 失敗：PhotoFrustumDetector 尚未指定 Capture Camera。", this);
+            return;
+        }
+
         if (generatedObjects.Count > 0)
         {
             Debug.LogWarning("已有上一輪輸出，請先執行 B2 / Clear Scene Cut Results。", this);
@@ -151,7 +158,27 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         if (cutResult.InsideMesh != null)
         {
-            CreateResult(source, "Inside_Final", cutResult.InsideMesh, sourceRenderer);
+            // * 將 Inside Mesh 頂點轉換到 Capture Camera 局部座標。
+            if (!TryConvertMeshToCameraSpace(
+                cutResult.InsideMesh,
+                source.transform,
+                frustumDetector.CaptureCamera.transform,
+                out string conversionError))
+            {
+                Destroy(cutResult.InsideMesh);
+                Debug.LogError($"Scene Cut：{source.name} 相機座標轉換失敗：{conversionError}", source);
+                return false;
+            }
+
+            // * 預覽物件直接掛在 Capture Camera 下，Transform 使用 Identity。
+            CreateResult(
+                source,
+                "Inside_CameraSpace",
+                cutResult.InsideMesh,
+                sourceRenderer,
+                frustumDetector.CaptureCamera.transform,
+                true);
+
             insideCount = 1;
         }
 
@@ -172,16 +199,30 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         GameObject source,
         string suffix,
         Mesh mesh,
-        MeshRenderer sourceRenderer)
+        MeshRenderer sourceRenderer,
+        Transform resultParent = null,
+        bool useIdentityTransform = false)
     {
         if (mesh == null)
             return;
 
         GameObject result = new GameObject(source.name + "_SceneCut_" + suffix);
-        result.transform.SetParent(source.transform.parent, false);
-        result.transform.localPosition = source.transform.localPosition;
-        result.transform.localRotation = source.transform.localRotation;
-        result.transform.localScale = source.transform.localScale;
+        result.transform.SetParent(
+            resultParent != null ? resultParent : source.transform.parent,
+            false);
+
+        if (useIdentityTransform)
+        {
+            result.transform.localPosition = Vector3.zero;
+            result.transform.localRotation = Quaternion.identity;
+            result.transform.localScale = Vector3.one;
+        }
+        else
+        {
+            result.transform.localPosition = source.transform.localPosition;
+            result.transform.localRotation = source.transform.localRotation;
+            result.transform.localScale = source.transform.localScale;
+        }
 
         MeshFilter filter = result.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
@@ -209,6 +250,71 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         renderer.sortingOrder = sourceRenderer.sortingOrder;
 
         generatedObjects.Add(result);
+    }
+
+    // * 將來源 Mesh 局部座標轉換成 Capture Camera 局部座標。
+    private bool TryConvertMeshToCameraSpace(
+        Mesh mesh,
+        Transform sourceTransform,
+        Transform captureCameraTransform,
+        out string error)
+    {
+        error = null;
+
+        if (mesh == null || sourceTransform == null || captureCameraTransform == null)
+        {
+            error = "Mesh、來源 Transform 或 Capture Camera Transform 為空。";
+            return false;
+        }
+
+        Matrix4x4 sourceToCamera =
+            captureCameraTransform.worldToLocalMatrix *
+            sourceTransform.localToWorldMatrix;
+
+        float determinant = sourceToCamera.determinant;
+        if (Mathf.Abs(determinant) < 0.00000001f)
+        {
+            error = "來源到相機的轉換矩陣不可逆，請檢查物件是否有 0 縮放。";
+            return false;
+        }
+
+        Vector3[] vertices = mesh.vertices;
+        for (int i = 0; i < vertices.Length; i++)
+            vertices[i] = sourceToCamera.MultiplyPoint3x4(vertices[i]);
+
+        mesh.vertices = vertices;
+
+        // 法線需使用逆轉置矩陣，避免非等比縮放造成方向錯誤。
+        Vector3[] normals = mesh.normals;
+        if (normals != null && normals.Length == vertices.Length)
+        {
+            Matrix4x4 normalMatrix = sourceToCamera.inverse.transpose;
+
+            for (int i = 0; i < normals.Length; i++)
+                normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
+
+            mesh.normals = normals;
+        }
+
+        // 若轉換包含鏡射，反轉三角形繞序以維持正面方向。
+        if (determinant < 0f)
+        {
+            for (int subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+            {
+                int[] triangles = mesh.GetTriangles(subMesh);
+                for (int i = 0; i + 2 < triangles.Length; i += 3)
+                {
+                    int temp = triangles[i + 1];
+                    triangles[i + 1] = triangles[i + 2];
+                    triangles[i + 2] = temp;
+                }
+
+                mesh.SetTriangles(triangles, subMesh);
+            }
+        }
+
+        mesh.RecalculateBounds();
+        return true;
     }
 
     [ContextMenu("B2 / Clear Scene Cut Results")]
