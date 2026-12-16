@@ -315,7 +315,7 @@ public class PhotoFrustumDetector : MonoBehaviour
             string vertexLog = "";
             for (int i = 0; i < worldVertices.Length; i++)
             {
-                vertexLog += $"\\nV{i}: World={worldVertices[i]}, Local={localVertices[i]}";
+                vertexLog += $"\nV{i}: World={worldVertices[i]}, Local={localVertices[i]}";
             }
 
             float bottomArea = Vector3.Cross(
