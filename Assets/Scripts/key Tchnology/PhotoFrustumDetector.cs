@@ -288,12 +288,11 @@ public class PhotoFrustumDetector : MonoBehaviour
         mesh.RecalculateBounds();
 
         MeshCollider meshCollider = volume.AddComponent<MeshCollider>();
-        // 先停用 Collider，再設定 Mesh 與 Convex，避免配置期間參與物理更新。
-        meshCollider.enabled = false;
         meshCollider.sharedMesh = mesh;
         meshCollider.convex = true;
         meshCollider.isTrigger = true;
-
+        meshCollider.enabled = false;
+        
         PhotoFrustumTriggerRelay relay = volume.AddComponent<PhotoFrustumTriggerRelay>();
         relay.Initialize(this, side);
 
@@ -378,8 +377,10 @@ public class PhotoFrustumDetector : MonoBehaviour
                 continue;
 
             MeshCollider meshCollider = volume.GetComponent<MeshCollider>();
-            if (meshCollider != null)
+            if (meshCollider != null){
                 meshCollider.enabled = enabledState;
+            }
+            
         }
     }
 
