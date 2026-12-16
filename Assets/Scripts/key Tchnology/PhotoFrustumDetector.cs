@@ -223,7 +223,24 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private void BuildBoundaryVolume(BoundarySide side, Vector3 a, Vector3 b, Vector3 c)
     {
+        // 先確認邊界三角形本身有效，避免退化平面產生無效 Convex Mesh。
+        Vector3 cross = Vector3.Cross(b - a, c - a);
+        float triangleArea = cross.magnitude * 0.5f;
         Vector3 normal = GetBoundaryPlane(side).normal;
+
+        if (!IsFinite(triangleArea) || triangleArea <= 0.000001f ||
+            !IsFinite(normal) || normal.sqrMagnitude < 0.99f ||
+            !IsFinite(boundaryThickness) || boundaryThickness <= 0.0001f)
+        {
+            Debug.LogError(
+                $"PhotoFrustumDetector：{side} 邊界幾何退化，略過建立 Trigger。 " +
+                $"TriangleArea={triangleArea}, Normal={normal}, " +
+                $"BoundaryThickness={boundaryThickness}, A={a}, B={b}, C={c}",
+                this
+            );
+            return;
+        }
+
         Vector3 offset = normal * (boundaryThickness * 0.5f);
 
         Vector3[] worldVertices =
@@ -284,6 +301,48 @@ public class PhotoFrustumDetector : MonoBehaviour
         Vector3[] localVertices = new Vector3[worldVertices.Length];
         for (int i = 0; i < worldVertices.Length; i++)
             localVertices[i] = transform.InverseTransformPoint(worldVertices[i]);
+
+        // Convex Mesh 至少需要四個有效且不共面的頂點；先檢查座標與縮放。
+        int uniqueVertexCount = CountUniqueVertices(localVertices, 0.000001f);
+        Vector3 lossyScale = transform.lossyScale;
+        bool invalidScale = !IsFinite(lossyScale) ||
+            Mathf.Abs(lossyScale.x) < 0.000001f ||
+            Mathf.Abs(lossyScale.y) < 0.000001f ||
+            Mathf.Abs(lossyScale.z) < 0.000001f;
+
+        if (volumeName == BoundarySide.Bottom.ToString())
+        {
+            string vertexLog = "";
+            for (int i = 0; i < worldVertices.Length; i++)
+            {
+                vertexLog += $"\\nV{i}: World={worldVertices[i]}, Local={localVertices[i]}";
+            }
+
+            float bottomArea = Vector3.Cross(
+                worldVertices[1] - worldVertices[0],
+                worldVertices[2] - worldVertices[0]
+            ).magnitude * 0.5f;
+
+            Debug.Log(
+                $"PhotoFrustumDetector Bottom Trigger 診斷：Area={bottomArea}, " +
+                $"UniqueLocalVertices={uniqueVertexCount}/{localVertices.Length}, " +
+                $"LossyScale={lossyScale}, BoundaryThickness={boundaryThickness}, " +
+                $"DetectorPosition={transform.position}, DetectorRotation={transform.rotation}" +
+                vertexLog,
+                this
+            );
+        }
+
+        if (uniqueVertexCount < 4 || invalidScale)
+        {
+            Debug.LogError(
+                $"PhotoFrustumDetector：{volumeName} Trigger 的頂點或 Transform 無效，略過建立 Collider。 " +
+                $"UniqueLocalVertices={uniqueVertexCount}/{localVertices.Length}, LossyScale={lossyScale}",
+                this
+            );
+            Destroy(volume);
+            return;
+        }
 
         Mesh mesh = new Mesh { name = "Frustum_" + volumeName + "_DetectionMesh" };
         mesh.vertices = localVertices;
@@ -390,6 +449,37 @@ public class PhotoFrustumDetector : MonoBehaviour
     private static bool IsFinite(float value)
     {
         return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static bool IsFinite(Vector3 value)
+    {
+        return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+    }
+
+    private static int CountUniqueVertices(Vector3[] vertices, float tolerance)
+    {
+        List<Vector3> uniqueVertices = new List<Vector3>();
+
+        foreach (Vector3 vertex in vertices)
+        {
+            if (!IsFinite(vertex))
+                continue;
+
+            bool alreadyExists = false;
+            foreach (Vector3 uniqueVertex in uniqueVertices)
+            {
+                if ((vertex - uniqueVertex).sqrMagnitude <= tolerance * tolerance)
+                {
+                    alreadyExists = true;
+                    break;
+                }
+            }
+
+            if (!alreadyExists)
+                uniqueVertices.Add(vertex);
+        }
+
+        return uniqueVertices.Count;
     }
 
     private void OnDrawGizmosSelected()
