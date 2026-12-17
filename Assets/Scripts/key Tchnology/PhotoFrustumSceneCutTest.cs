@@ -82,6 +82,12 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         StartCaptureDetection(true);
     }
 
+    private void OnDestroy()
+    {
+        // 切割結果的 Mesh 由本元件建立並持有；元件銷毀時同步清理。
+        ClearGeneratedResults();
+    }
+
     private void StartCaptureDetection(bool cutAfterDetection)
     {
         if (!Application.isPlaying)
