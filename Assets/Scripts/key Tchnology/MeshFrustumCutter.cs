@@ -46,12 +46,7 @@ public static class MeshFrustumCutter
         result = null;
         error = null;
 
-        if (!source.isReadable)
-        {
-            error = $"Mesh {source.name} 不可讀取，請開啟模型 Import Settings 的 Read/Write。";
-            return false;
-        }
-        
+        // * 先檢查 null，避免在 source 為空時讀取 isReadable 或 name。
         if (source == null || source.vertexCount == 0)
         {
             error = "來源 Mesh 為空。";
@@ -86,9 +81,29 @@ public static class MeshFrustumCutter
                 return false;
             }
         }
-        
 
+        // * 參考 TNTC 使用 MeshFilter.mesh 取得獨立 Mesh 的做法。
+        // 這裡明確複製來源，避免切割流程直接修改共用來源 Mesh。
         Mesh workingMesh = Object.Instantiate(source);
+        if (workingMesh == null)
+        {
+            error = $"Mesh {source.name} 無法建立工作副本。";
+            return false;
+        }
+
+        // * 不預先假設複製後一定可讀取；以 Runtime 實際狀態為準。
+        // Instantiate 若保留來源的不可讀取狀態，就必須在讀取 vertices 前停止。
+        if (!workingMesh.isReadable)
+        {
+            error =
+                $"Mesh {source.name} 不可讀取；" +
+                $"來源 IsReadable={source.isReadable}，" +
+                $"工作副本 IsReadable={workingMesh.isReadable}。" +
+                "建立獨立副本沒有取得 CPU Mesh 資料，請使用可讀取的切割來源 Mesh。";
+            DestroyMesh(workingMesh);
+            return false;
+        }
+
         workingMesh.name = source.name + "_FrustumCut_Working";
         var outsideMeshes = new List<Mesh>();
 
