@@ -8,16 +8,15 @@ using UnityEngine;
 /// </summary>
 public class PhotoSceneGenerator : MonoBehaviour
 {
-    [Header("Phase A 幾何來源")]
-    [SerializeField] private PhotoFrustumSceneCutTest captureResults;
-
     private readonly List<GameObject> generatedRoots = new List<GameObject>();
 
     /// <summary>
     /// 將目前 Phase A 的切割結果複製到指定的 B Camera。
     /// 複製 Mesh 會建立獨立實例，避免 Phase A 清理輸出時破壞 B Camera 的呈現。
     /// </summary>
-    public bool TryGenerate(Transform destinationCamera)
+    public bool TryGenerate(
+        Transform destinationCamera,
+        PhotoFrustumSceneCutTest captureResults)
     {
         if (!Application.isPlaying)
         {
@@ -30,9 +29,6 @@ public class PhotoSceneGenerator : MonoBehaviour
             Debug.LogError("PhotoSceneGenerator：沒有指定 B Camera。", this);
             return false;
         }
-
-        if (captureResults == null)
-            captureResults = FindFirstObjectByType<PhotoFrustumSceneCutTest>();
 
         if (captureResults == null)
         {
