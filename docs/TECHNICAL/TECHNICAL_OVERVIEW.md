@@ -42,6 +42,8 @@ classDiagram
     class PhotoFrustumSceneCutTest {
         -PhotoFrustumDetector frustumDetector
         -HashSet~GameObject~ candidates
+        -Dictionary~GameObject, Matrix4x4~ capturedCandidateMatrices
+        -Dictionary~GameObject, Mesh~ capturedCandidateMeshes
         -List~GameObject~ generatedObjects
         -Plane[] capturedWorldPlanes
         -Matrix4x4 capturedWorldToCameraMatrix
@@ -60,6 +62,7 @@ classDiagram
         -Camera captureCamera
         -HashSet~GameObject~ detectedBySide
         -List~GameObject~ volumeObjects
+        -Matrix4x4 captureCameraWorldToLocalMatrix
         +RunDetection()
         +RegisterCandidate()
         +CaptureCamera
