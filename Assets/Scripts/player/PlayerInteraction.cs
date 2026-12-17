@@ -231,6 +231,10 @@ public class PlayerInteraction : MonoBehaviour
 
         MoveHeldObjectTo(holdPosition);
 
+        // * 可對焦物件（照片）在拿起時啟動偵測；此處不執行 Mesh Cutting。
+        if (target.CanBeInteractedWith && placementController != null)
+            placementController.NotifyPhotoPickedUp();
+
         Debug.Log("拿取物件：" + target.ObjectName, this);
     }
 
