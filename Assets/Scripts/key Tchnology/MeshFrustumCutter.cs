@@ -46,6 +46,12 @@ public static class MeshFrustumCutter
         result = null;
         error = null;
 
+        if (!source.isReadable)
+        {
+            error = $"Mesh {source.name} 不可讀取，請開啟模型 Import Settings 的 Read/Write。";
+            return false;
+        }
+        
         if (source == null || source.vertexCount == 0)
         {
             error = "來源 Mesh 為空。";
@@ -80,6 +86,7 @@ public static class MeshFrustumCutter
                 return false;
             }
         }
+        
 
         Mesh workingMesh = Object.Instantiate(source);
         workingMesh.name = source.name + "_FrustumCut_Working";

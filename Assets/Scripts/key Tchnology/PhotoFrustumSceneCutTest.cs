@@ -259,7 +259,16 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         Transform captureCameraTransform,
         out string error)
     {
+        Debug.Log(
+            $"[Mesh Debug] " +
+            $"Name={mesh.name}, " +
+            $"InstanceID={mesh.GetInstanceID()}, " +
+            $"IsReadable={mesh.isReadable}, " +
+            $"IsPlaying={Application.isPlaying}, " +
+            $"Frame={Time.frameCount}"
+        );
         error = null;
+        
 
         if (mesh == null || sourceTransform == null || captureCameraTransform == null)
         {
@@ -312,6 +321,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 mesh.SetTriangles(triangles, subMesh);
             }
         }
+        
 
         mesh.RecalculateBounds();
         return true;
