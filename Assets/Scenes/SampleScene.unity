@@ -1401,8 +1401,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f3c2d7a9b614e0f8c5a1d2e7b9f4301, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhotoFrustumDetector
-  photoReference: {fileID: 834900935}
-  photoGeometryData: {fileID: 11400000, guid: 5643b7d4be6efca4a92f9d217fcee52b, type: 2}
   boundaryThickness: 0.05
   detectableLayers:
     serializedVersion: 2
@@ -2161,8 +2159,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a1c2e3f405164789abcedf0123456789, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneGenerator
-  packageBindings: []
-  testPhotoTransform: {fileID: 536928772}
 --- !u!4 &1865376452
 Transform:
   m_ObjectHideFlags: 0
