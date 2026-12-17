@@ -36,6 +36,7 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Transform frustumReference;
     private float currentNearDistance;
     private float currentFarDistance;
+    private Matrix4x4 captureCameraWorldToLocalMatrix;
 
     // 真正供後續幾何切割使用的數學平面；Trigger Mesh 只負責收集候選物件。
     private Plane leftBoundaryPlane;
@@ -59,6 +60,7 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     // * 提供 Phase A 使用的 Capture Camera，供幾何座標轉換使用。
     public Camera CaptureCamera => captureCamera;
+    public Matrix4x4 CaptureCameraWorldToLocalMatrix => captureCameraWorldToLocalMatrix;
     public bool IsDetecting => isDetecting;
     public bool DetectionSucceeded => detectionSucceeded;
 
@@ -147,6 +149,9 @@ public class PhotoFrustumDetector : MonoBehaviour
         }
 
         frustumReference = captureCamera.transform;
+
+        // 與四個世界平面在同一時點保存相機座標基準，供延後切割使用。
+        captureCameraWorldToLocalMatrix = frustumReference.worldToLocalMatrix;
 
         float verticalFieldOfView = captureCamera.fieldOfView;
         float aspectRatio = captureCamera.aspect;
