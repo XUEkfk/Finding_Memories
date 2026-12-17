@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -17,9 +18,78 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
     private readonly HashSet<GameObject> candidates = new HashSet<GameObject>();
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
+    private Coroutine captureRoutine;
+
+    /// <summary>
+    /// 照片拿取成功後，自動清除上一輪測試輸出、執行偵測並切割 Inside 幾何。
+    /// 此流程不建立 Outside 副本，避免原始場景物件出現重疊。
+    /// </summary>
+    public void CaptureOnPhotoPickup()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning("照片擷取流程需要在 Play Mode 執行。", this);
+            return;
+        }
+
+        if (captureRoutine != null)
+        {
+            Debug.LogWarning("照片擷取流程正在執行，忽略重複呼叫。", this);
+            return;
+        }
+
+        if (frustumDetector == null)
+            frustumDetector = GetComponent<PhotoFrustumDetector>();
+
+        if (frustumDetector == null)
+        {
+            Debug.LogError("照片擷取失敗：找不到 PhotoFrustumDetector。", this);
+            return;
+        }
+
+        captureRoutine = StartCoroutine(CaptureOnPhotoPickupRoutine());
+    }
+
+    private IEnumerator CaptureOnPhotoPickupRoutine()
+    {
+        // 清除上一張照片的暫存幾何，避免被下一輪偵測到。
+        ClearGeneratedResults();
+
+        // Destroy 會在本幀結束時執行；先讓舊輸出完成銷毀。
+        yield return null;
+
+        if (frustumDetector == null)
+        {
+            captureRoutine = null;
+            yield break;
+        }
+
+        if (frustumDetector.IsDetecting)
+        {
+            Debug.LogWarning("照片擷取失敗：PhotoFrustumDetector 正在執行其他偵測。", this);
+            captureRoutine = null;
+            yield break;
+        }
+
+        frustumDetector.RunDetection();
+
+        // RunDetection 使用 Coroutine，必須等 Trigger 收集完成才能開始切割。
+        while (frustumDetector != null && frustumDetector.IsDetecting)
+            yield return null;
+
+        if (frustumDetector != null)
+            CutAllDetectedCandidatesInternal(false);
+
+        captureRoutine = null;
+    }
 
     [ContextMenu("B2 / Cut All Detected Scene Candidates")]
     public void CutAllDetectedCandidates()
+    {
+        CutAllDetectedCandidatesInternal(true);
+    }
+
+    private void CutAllDetectedCandidatesInternal(bool createOutsideResults)
     {
         if (!Application.isPlaying)
         {
@@ -94,7 +164,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             }
 
             if (TryCutCandidate(candidate, sourceFilter, sourceRenderer,
-                worldPlanes, out int candidateInsideCount, out int candidateOutsideCount))
+                worldPlanes, createOutsideResults, out int candidateInsideCount, out int candidateOutsideCount))
             {
                 successCount++;
                 insideCount += candidateInsideCount;
@@ -138,6 +208,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         MeshFilter sourceFilter,
         MeshRenderer sourceRenderer,
         Plane[] worldPlanes,
+        bool createOutsideResults,
         out int insideCount,
         out int outsideCount)
     {
@@ -184,8 +255,15 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         for (int i = 0; i < cutResult.OutsideMeshes.Count; i++)
         {
-            CreateResult(source, "Outside_" + (i + 1), cutResult.OutsideMeshes[i], sourceRenderer);
-            outsideCount++;
+            if (createOutsideResults)
+            {
+                CreateResult(source, "Outside_" + (i + 1), cutResult.OutsideMeshes[i], sourceRenderer);
+                outsideCount++;
+            }
+            else if (cutResult.OutsideMeshes[i] != null)
+            {
+                Destroy(cutResult.OutsideMeshes[i]);
+            }
         }
 
         Debug.Log(
