@@ -492,26 +492,43 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private void OnDrawGizmosSelected()
     {
-        // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
-        if (captureCamera == null || !TryBuildGeometry())
+        // Scene View 繪圖只使用區域變數，不可呼叫 TryBuildGeometry。
+        // TryBuildGeometry 會更新正式偵測快照；Gizmo 重繪不能覆寫執行中的偵測資料。
+        if (captureCamera == null || captureCamera.orthographic)
             return;
 
+        Transform cameraTransform = captureCamera.transform;
+        float farDistance = captureCamera.farClipPlane;
+        float halfHeight = farDistance * Mathf.Tan(
+            captureCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        float halfWidth = halfHeight * captureCamera.aspect;
+
+        Vector3 gizmoApex = cameraTransform.position;
+        Vector3 gizmoFarBottomLeft = cameraTransform.TransformPoint(
+            new Vector3(-halfWidth, -halfHeight, farDistance));
+        Vector3 gizmoFarBottomRight = cameraTransform.TransformPoint(
+            new Vector3(halfWidth, -halfHeight, farDistance));
+        Vector3 gizmoFarTopRight = cameraTransform.TransformPoint(
+            new Vector3(halfWidth, halfHeight, farDistance));
+        Vector3 gizmoFarTopLeft = cameraTransform.TransformPoint(
+            new Vector3(-halfWidth, halfHeight, farDistance));
+
         Gizmos.color = Color.cyan;
-        Gizmos.DrawLine(apex, farBottomLeft);
-        Gizmos.DrawLine(apex, farBottomRight);
-        Gizmos.DrawLine(apex, farTopRight);
-        Gizmos.DrawLine(apex, farTopLeft);
-        Gizmos.DrawLine(farBottomLeft, farBottomRight);
-        Gizmos.DrawLine(farBottomRight, farTopRight);
-        Gizmos.DrawLine(farTopRight, farTopLeft);
-        Gizmos.DrawLine(farTopLeft, farBottomLeft);
+        Gizmos.DrawLine(gizmoApex, gizmoFarBottomLeft);
+        Gizmos.DrawLine(gizmoApex, gizmoFarBottomRight);
+        Gizmos.DrawLine(gizmoApex, gizmoFarTopRight);
+        Gizmos.DrawLine(gizmoApex, gizmoFarTopLeft);
+        Gizmos.DrawLine(gizmoFarBottomLeft, gizmoFarBottomRight);
+        Gizmos.DrawLine(gizmoFarBottomRight, gizmoFarTopRight);
+        Gizmos.DrawLine(gizmoFarTopRight, gizmoFarTopLeft);
+        Gizmos.DrawLine(gizmoFarTopLeft, gizmoFarBottomLeft);
 
         // 黃色線框顯示四個有厚度的邊界偵測體積。
         Gizmos.color = Color.yellow;
-        DrawBoundaryGizmo(apex, farTopLeft, farBottomLeft);
-        DrawBoundaryGizmo(apex, farBottomRight, farTopRight);
-        DrawBoundaryGizmo(apex, farTopRight, farTopLeft);
-        DrawBoundaryGizmo(apex, farBottomLeft, farBottomRight);
+        DrawBoundaryGizmo(gizmoApex, gizmoFarTopLeft, gizmoFarBottomLeft);
+        DrawBoundaryGizmo(gizmoApex, gizmoFarBottomRight, gizmoFarTopRight);
+        DrawBoundaryGizmo(gizmoApex, gizmoFarTopRight, gizmoFarTopLeft);
+        DrawBoundaryGizmo(gizmoApex, gizmoFarBottomLeft, gizmoFarBottomRight);
     }
 
     private void DrawBoundaryGizmo(Vector3 a, Vector3 b, Vector3 c)
