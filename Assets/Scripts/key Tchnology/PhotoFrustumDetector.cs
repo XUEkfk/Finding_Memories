@@ -366,7 +366,7 @@ public class PhotoFrustumDetector : MonoBehaviour
 
         volumeObjects.Add(volume);
     }
-
+ 
     internal void RegisterCandidate(Collider other, int side)
     {
         if (other == null || side < 0 || side >= detectedBySide.Length)

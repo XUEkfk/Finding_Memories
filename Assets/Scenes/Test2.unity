@@ -279,7 +279,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PhotoFrustumDetector
   captureCamera: {fileID: 221688926}
   photoReference: {fileID: 95316936}
-  photoGeometryData: {fileID: 11400000, guid: 5643b7d4be6efca4a92f9d217fcee52b, type: 2}
+  photoGeometryData: {fileID: 0}
   boundaryThickness: 0.07
   detectableLayers:
     serializedVersion: 2
@@ -2862,7 +2862,7 @@ Transform:
   m_GameObject: {fileID: 575247682}
   serializedVersion: 2
   m_LocalRotation: {x: 0.094350286, y: -0, z: -0, w: 0.99553907}
-  m_LocalPosition: {x: -8.22, y: -0.85, z: -0.2}
+  m_LocalPosition: {x: -7.99, y: -0.85, z: -11.89}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3531,7 +3531,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &692349585
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3646,7 +3646,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PhotoFrustumDetector
   captureCamera: {fileID: 575247683}
   photoReference: {fileID: 787311459}
-  photoGeometryData: {fileID: 11400000, guid: f4e2b930416d68849a67a0b8a7316abf, type: 2}
+  photoGeometryData: {fileID: 0}
   boundaryThickness: 0.07
   detectableLayers:
     serializedVersion: 2
@@ -4247,7 +4247,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5c8fb7a9cacc88e4d80e464fd9f13896, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMappingReference
-  mapping: {fileID: 11400000, guid: f4e2b930416d68849a67a0b8a7316abf, type: 2}
+  mapping: {fileID: 11400000, guid: 5643b7d4be6efca4a92f9d217fcee52b, type: 2}
 --- !u!54 &1058731690
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -7011,6 +7011,7 @@ MonoBehaviour:
   interactDistance: 3
   dropDistance: 1.5
   longPressDuration: 0.5
+  photoFrustumSceneCutTest: {fileID: 0}
 --- !u!114 &1652822874
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7234,7 +7235,7 @@ Transform:
   m_GameObject: {fileID: 1704295556}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -4.64889, y: -2.44465, z: 4.04697}
+  m_LocalPosition: {x: -4.4188895, y: -2.44465, z: -7.6430306}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
