@@ -5,25 +5,157 @@
 - Universal Render Pipeline：17.3.0
 - Input System：1.19.0
 
-實際套件版本以 Packages/manifest.json 與 Packages/packages-lock.json 為準。
+實際套件版本以 `Packages/manifest.json` 與 `Packages/packages-lock.json` 為準。
 
-## 目前場景狀態
-Assets/Scenes/SampleScene.unity 為 Unity URP 空白模板場景，包含模板預設相機、方向光與 Volume 等物件。尚無正式玩家、照片操作、物件對位或關卡系統。
+## 照片幾何擷取與呈現架構
 
-## 建議的責任切分（規劃，非現有程式）
-- **Photo Interaction**：照片取得、顯示與操作輸入。
-- **Alignment Evaluation**：計算照片與場景參照的對位程度。
-- **Object Presentation**：對位確認後呈現對應 3D 物件。
-- **Prototype Flow**：管理測試流程與狀態切換。
+目前正式方向為 **Capture Camera 動態擷取 + B Camera 相機空間複製**。
 
-這是概念層級的模組建議，尚未建立對應程式或資料夾。
+- A Camera（Capture Camera）拍攝來源場景；Render Texture 只負責照片畫面。
+- Detector 使用 Capture Camera 的實際 FOV、Aspect、Near/Far 建立偵測體積。
+- Trigger 只收集候選物件；真正切割使用四個數學平面。
+- 偵測完成時，SceneCutTest 固定候選物件集合、四個世界平面及建立平面時的 Capture Camera 座標矩陣。
+- 進入照片對準模式後，SceneCutTest 使用該次快照呼叫共用 Mesh Cutting 核心，保留 Inside，轉換成 Capture Camera 局部座標。
+- 確認放置後，PhotoSceneGenerator 將切割結果的 Mesh 複製成獨立 Mesh 實例，掛到玩家 B Camera 底下呈現。
+- 不使用照片 Mapping、預製 GeometryPackage 配對、Photo Geometry Data 容器或目的地 Mesh Cutting。
 
-## 輸入系統
-專案目前包含 Unity 模板的 Input System Actions 資產。其動作與綁定仍是模板內容，不能視為已完成的遊戲操作配置。開始實作前，應先確認照片操作、玩家移動、互動與確認等動作，再決定 Action Map 與綁定。
+## 類別關係 UML
 
-## 技術原則
-- 優先使用已安裝且確實需要的套件。
-- 不因可能用途而提前加入外部套件。
-- 將對位判定與物件呈現分開，避免機制難以測試。
-- 先以單一照片、單一場景參照與單一 3D 物件驗證流程。
-- 性能與平台支援結論必須以實際測試為依據。
+```mermaid
+classDiagram
+    class PlayerInteraction {
+        -PhotoFrustumSceneCutTest photoFrustumSceneCutTest
+        -PhotoPlacementController placementController
+        +CaptureGeometrySource
+        +Pickup()
+        +EnterAimMode()
+    }
+
+    class PhotoPlacementController {
+        -PhotoSceneGenerator sceneGenerator
+        -Transform cameraTransform
+        +BeginPlacement()
+        +ConfirmPlacement()
+        +CancelPlacement()
+    }
+
+    class PhotoFrustumSceneCutTest {
+        -PhotoFrustumDetector frustumDetector
+        -HashSet~GameObject~ candidates
+        -List~GameObject~ generatedObjects
+        -Plane[] capturedWorldPlanes
+        -Matrix4x4 capturedWorldToCameraMatrix
+        +CaptureOnPhotoPickup()
+        +CutDetectedCandidatesOnAim()
+        +GeneratedResults
+        -CaptureDetectionRoutine()
+        -CaptureDetectionSnapshot()
+        -CutAllDetectedCandidatesInternal()
+        -TryCutCandidate()
+        -TryConvertMeshToCameraSpace()
+        +ClearGeneratedResults()
+    }
+
+    class PhotoFrustumDetector {
+        -Camera captureCamera
+        -HashSet~GameObject~ detectedBySide
+        -List~GameObject~ volumeObjects
+        +RunDetection()
+        +RegisterCandidate()
+        +CaptureCamera
+        +CaptureCameraWorldToLocalMatrix
+        +LeftBoundaryPlane
+        +RightBoundaryPlane
+        +TopBoundaryPlane
+        +BottomBoundaryPlane
+    }
+
+    class PhotoFrustumTriggerRelay {
+        -PhotoFrustumDetector detector
+        -int side
+        +Initialize()
+        -OnTriggerEnter()
+        -OnTriggerStay()
+        -Register()
+    }
+
+    class PhotoSceneGenerator {
+        -List~GameObject~ generatedRoots
+        +TryGenerate(Transform, PhotoFrustumSceneCutTest)
+        +ClearGeneratedResults()
+    }
+
+    class MeshFrustumCutter {
+        +TryCut()
+        -ClassifyMeshSide()
+        -TransformPlaneToLocal()
+    }
+
+    class MeshPlaneCutter {
+        +TryCut()
+        -ClipTriangle()
+        -BuildIntersectionLoop()
+        -AddCap()
+    }
+
+    class MeshFrustumCutResult {
+        +Mesh InsideMesh
+        +List~Mesh~ OutsideMeshes
+    }
+
+    PlayerInteraction --> PhotoFrustumSceneCutTest : pickup / aim
+    PlayerInteraction --> PhotoPlacementController : placement control
+    PhotoFrustumSceneCutTest --> PhotoFrustumDetector : run detection / snapshot
+    PhotoFrustumDetector ..> PhotoFrustumTriggerRelay : create and initialize
+    PhotoFrustumTriggerRelay --> PhotoFrustumDetector : report Collider
+    PhotoFrustumSceneCutTest ..> MeshFrustumCutter : Inside cutting
+    MeshFrustumCutter ..> MeshPlaneCutter : sequential plane cutting
+    MeshFrustumCutter ..> MeshFrustumCutResult : return meshes
+    PhotoPlacementController --> PhotoSceneGenerator : pass B Camera and result source
+    PhotoSceneGenerator --> PhotoFrustumSceneCutTest : read generated results
+```
+
+## 主要責任與資料流
+
+### 1. 偵測階段
+- `PlayerInteraction.Pickup()` 對可對焦互動物件啟動 `CaptureOnPhotoPickup()`，不再檢查照片是否掛有 Mapping。
+- `PhotoFrustumDetector` 只接受明確指定的 Capture Camera；不再有 Photo Reference／PhotoSceneMapping 後備路徑。
+- `PhotoFrustumTriggerRelay` 將 Trigger Collider 回報給 Detector。
+- Detector 必須成功建立四個邊界 Trigger 與中央 Trigger，完整五個體積缺一不可；部分建立不會回報偵測成功。
+
+### 2. 延後切割階段
+- 偵測完成後，`PhotoFrustumSceneCutTest` 將五組候選集合去重，並保存候選物件、四個世界平面及 Detector 建立平面時的相機座標矩陣。
+- 進入對準模式時只切割一次；不重新讀取 Detector 當下的候選集合或平面。
+- 切割核心保留 Inside／Outside／Both 通用策略；目前照片流程只使用 Inside。
+- SceneCutTest 負責切割結果轉換、輸出 GameObject 建立及其 Mesh 資源清理。
+
+### 3. B Camera 複製階段
+- `PhotoPlacementController` 仍負責 Anchor 有效性與確認／取消。
+- 確認後將玩家相機（B Camera）及目前的 `PhotoFrustumSceneCutTest` 明確傳給 `PhotoSceneGenerator`。
+- Generator 只複製實際切割結果，不查詢 Mapping、不查找 GeometryPackage。
+- B Camera 複製的 Mesh 使用獨立實例，避免 A Camera 測試輸出清理時破壞已複製結果。
+- 不自動修改玩家 Main Camera 的 FOV、Aspect 或其他投影設定；兩台相機的投影相容性仍需在 Unity 實測。
+
+## 資源生命週期
+
+- `MeshFrustumCutter` 回傳的 Mesh 由呼叫端持有；核心不建立或修改場景 GameObject。
+- SceneCutTest 將 Inside Mesh 指派給輸出 MeshFilter，並在清理輸出時 Destroy 自有 Mesh。
+- PhotoSceneGenerator 複製 Mesh 時建立獨立 Mesh 實例；B Camera 複製物件由 Generator 管理與清理。
+- Detector 建立的 Trigger Mesh 由 Detector 在移除 Trigger Volume 時釋放。
+- 來源場景物件及來源 Mesh 不由本流程刪除或替換。
+
+## 保留的測試工具
+
+- `PhotoFrustumSequentialCutTest`：單物件四平面測試入口，保留 Inside／Outside 測試能力。
+- `MeshFrustumCutterCoreTest`：共用切割核心的獨立測試入口。
+- 測試工具不等於正式照片流程；其測試輸出與正式 B Camera 複製生命週期分開管理。
+
+## Unity 驗證狀態
+
+本次程式重構已提交至 `feature/shared-mesh-cutting-core`，但尚未由 Unity Editor 編譯及執行 Play Mode 回歸測試。GitHub Commit 或靜態程式檢查不能取代以下驗證：
+
+- Capture Camera 偵測五個 Trigger 是否完整建立。
+- 候選物件快照與四個數學平面是否一致。
+- Inside 切割、相機空間轉換及輸出清理。
+- 對準模式延後切割與單次執行。
+- B Camera 複製、Mesh 獨立性及畫面對齊。
