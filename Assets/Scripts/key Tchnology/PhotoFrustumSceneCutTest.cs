@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -464,7 +465,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         generatedObjects.Add(result);
     }
 
-    // * 將來源 Mesh 局部座標轉換成 Capture Camera 局部座標。
+    // 將來源 Mesh 局部座標轉換成 Capture Camera 局部座標。
     private bool TryConvertMeshToCameraSpace(
         Mesh mesh,
         Transform sourceTransform,
@@ -479,13 +480,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return false;
         }
 
-        // 不可讀取的 Mesh 不能安全地進行頂點座標轉換。
-        if (!mesh.isReadable)
-        {
-            error = $"Mesh「{mesh.name}」不可讀取，請檢查模型 Import Settings 的 Read/Write。";
-            return false;
-        }
-
         Matrix4x4 sourceToCamera =
             worldToCameraMatrix *
             sourceTransform.localToWorldMatrix;
@@ -497,43 +491,55 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return false;
         }
 
-        Vector3[] vertices = mesh.vertices;
-        for (int i = 0; i < vertices.Length; i++)
-            vertices[i] = sourceToCamera.MultiplyPoint3x4(vertices[i]);
-
-        mesh.vertices = vertices;
-
-        // 法線需使用逆轉置矩陣，避免非等比縮放造成方向錯誤。
-        Vector3[] normals = mesh.normals;
-        if (normals != null && normals.Length == vertices.Length)
+        // 不以 isReadable 屬性提前判定失敗；直接嘗試存取資料。
+        // 若 Unity 實際禁止讀寫，會由例外提供確切錯誤。
+        try
         {
-            Matrix4x4 normalMatrix = sourceToCamera.inverse.transpose;
+            Vector3[] vertices = mesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = sourceToCamera.MultiplyPoint3x4(vertices[i]);
 
-            for (int i = 0; i < normals.Length; i++)
-                normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
+            mesh.vertices = vertices;
 
-            mesh.normals = normals;
-        }
-
-        // 若轉換包含鏡射，反轉三角形繞序以維持正面方向。
-        if (determinant < 0f)
-        {
-            for (int subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+            // 法線需使用逆轉置矩陣，避免非等比縮放造成方向錯誤。
+            Vector3[] normals = mesh.normals;
+            if (normals != null && normals.Length == vertices.Length)
             {
-                int[] triangles = mesh.GetTriangles(subMesh);
-                for (int i = 0; i + 2 < triangles.Length; i += 3)
-                {
-                    int temp = triangles[i + 1];
-                    triangles[i + 1] = triangles[i + 2];
-                    triangles[i + 2] = temp;
-                }
+                Matrix4x4 normalMatrix = sourceToCamera.inverse.transpose;
 
-                mesh.SetTriangles(triangles, subMesh);
+                for (int i = 0; i < normals.Length; i++)
+                    normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
+
+                mesh.normals = normals;
             }
-        }
 
-        mesh.RecalculateBounds();
-        return true;
+            // 若轉換包含鏡射，反轉三角形繞序以維持正面方向。
+            if (determinant < 0f)
+            {
+                for (int subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+                {
+                    int[] triangles = mesh.GetTriangles(subMesh);
+                    for (int i = 0; i + 2 < triangles.Length; i += 3)
+                    {
+                        int temp = triangles[i + 1];
+                        triangles[i + 1] = triangles[i + 2];
+                        triangles[i + 2] = temp;
+                    }
+
+                    mesh.SetTriangles(triangles, subMesh);
+                }
+            }
+
+            mesh.RecalculateBounds();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error =
+                $"Mesh「{mesh.name}」在相機座標轉換時，Unity 不允許讀寫所需資料。" +
+                $"實際錯誤：{exception.GetType().Name}: {exception.Message}";
+            return false;
+        }
     }
 
     [ContextMenu("B2 / Clear Scene Cut Results")]
