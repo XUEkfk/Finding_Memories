@@ -77,9 +77,14 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         while (frustumDetector != null && frustumDetector.IsDetecting)
             yield return null;
 
-        if (frustumDetector != null)
-            CutAllDetectedCandidatesInternal(false);
+        if (frustumDetector == null || !frustumDetector.DetectionSucceeded)
+        {
+            Debug.LogError("照片擷取失敗：Capture Camera 偵測未成功完成，因此不執行切割。", this);
+            captureRoutine = null;
+            yield break;
+        }
 
+        CutAllDetectedCandidatesInternal(false);
         captureRoutine = null;
     }
 
