@@ -358,6 +358,13 @@ public class PlayerInteraction : MonoBehaviour
         }
 
         isAiming = true;
+
+        // * B 相機正式進入對準模式後，才要求 A 相機的既有偵測結果進行切割。
+        if (photoFrustumSceneCutTest != null)
+            photoFrustumSceneCutTest.CutDetectedCandidatesOnAim();
+        else
+            Debug.LogError("進入對準模式，但找不到 PhotoFrustumSceneCutTest，無法執行照片切割。", this);
+
         Debug.Log("進入照片擺放模式", this);
     }
 
