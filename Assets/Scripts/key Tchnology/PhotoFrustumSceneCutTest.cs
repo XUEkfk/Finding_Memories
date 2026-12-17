@@ -20,11 +20,58 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
     private Coroutine captureRoutine;
 
+    // 拿起照片只完成偵測；進入 B 相機對準模式後才允許切割。
+    private bool detectionReady;
+    private bool cutRequested;
+    private bool cutStarted;
+
     /// <summary>
-    /// 照片拿取成功後，自動清除上一輪測試輸出、執行偵測並切割 Inside 幾何。
-    /// 此流程不建立 Outside 副本，避免原始場景物件出現重疊。
+    /// 玩家拿起照片時，只執行 A Capture Camera 偵測，不執行 Mesh Cutting。
+    /// 偵測完成後保留候選物件與四個數學平面，等待 B 相機進入對準模式。
     /// </summary>
     public void CaptureOnPhotoPickup()
+    {
+        StartCaptureDetection(false);
+    }
+
+    /// <summary>
+    /// B 相機進入對準模式時呼叫。若 A 相機偵測仍在執行，會等偵測完成後再切割。
+    /// 同一張照片只會啟動一次切割。
+    /// </summary>
+    public void CutDetectedCandidatesOnAim()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning("照片切割流程需要在 Play Mode 執行。", this);
+            return;
+        }
+
+        if (cutStarted || cutRequested)
+            return;
+
+        cutRequested = true;
+
+        if (captureRoutine == null)
+        {
+            if (!detectionReady)
+            {
+                cutRequested = false;
+                Debug.LogError("照片切割失敗：尚未取得 A Capture Camera 的有效偵測結果。", this);
+                return;
+            }
+
+            CutAllDetectedCandidatesInternal();
+        }
+    }
+
+    // 手動測試也走相同的「偵測 → 等待 → 切割」流程，避免使用舊的候選集合。
+    [ContextMenu("B2 / Detect And Cut All Scene Candidates")]
+    public void CutAllDetectedCandidates()
+    {
+        StartCaptureDetection(true);
+    }
+
+    private void StartCaptureDetection(bool cutAfterDetection)
     {
         if (!Application.isPlaying)
         {
@@ -47,12 +94,17 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return;
         }
 
-        captureRoutine = StartCoroutine(CaptureOnPhotoPickupRoutine());
+        detectionReady = false;
+        cutRequested = cutAfterDetection;
+        cutStarted = false;
+        candidates.Clear();
+
+        captureRoutine = StartCoroutine(CaptureDetectionRoutine());
     }
 
-    private IEnumerator CaptureOnPhotoPickupRoutine()
+    private IEnumerator CaptureDetectionRoutine()
     {
-        // 清除上一張照片的暫存幾何，避免被下一輪偵測到。
+        // 清除上一張照片的暫存輸出；原始場景物件不受影響。
         ClearGeneratedResults();
 
         // Destroy 會在本幀結束時執行；先讓舊輸出完成銷毀。
@@ -60,6 +112,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         if (frustumDetector == null)
         {
+            Debug.LogError("照片擷取失敗：PhotoFrustumDetector 已不存在。", this);
             captureRoutine = null;
             yield break;
         }
@@ -68,39 +121,46 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         {
             Debug.LogWarning("照片擷取失敗：PhotoFrustumDetector 正在執行其他偵測。", this);
             captureRoutine = null;
+            cutRequested = false;
             yield break;
         }
 
         frustumDetector.RunDetection();
 
-        // RunDetection 使用 Coroutine，必須等 Trigger 收集完成才能開始切割。
+        // 等待 A 相機完成 Trigger 候選收集；此階段不進行 Mesh Cutting。
         while (frustumDetector != null && frustumDetector.IsDetecting)
             yield return null;
 
         if (frustumDetector == null || !frustumDetector.DetectionSucceeded)
         {
-            Debug.LogError("照片擷取失敗：Capture Camera 偵測未成功完成，因此不執行切割。", this);
+            Debug.LogError("照片擷取失敗：Capture Camera 偵測未成功完成。", this);
             captureRoutine = null;
+            cutRequested = false;
             yield break;
         }
 
-        CutAllDetectedCandidatesInternal(false);
+        detectionReady = true;
+        Debug.Log("A Capture Camera 偵測完成；候選物件與切割平面已保存，等待 B 相機對準。", this);
+
+        // 若玩家在偵測尚未完成時已進入對準模式，現在才執行切割。
+        if (cutRequested && !cutStarted)
+            CutAllDetectedCandidatesInternal();
+
         captureRoutine = null;
     }
 
-    [ContextMenu("B2 / Cut All Detected Scene Candidates")]
-    public void CutAllDetectedCandidates()
-    {
-        CutAllDetectedCandidatesInternal(true);
-    }
-
-    private void CutAllDetectedCandidatesInternal(bool createOutsideResults)
+    private void CutAllDetectedCandidatesInternal()
     {
         if (!Application.isPlaying)
         {
             Debug.LogWarning("請在 Play Mode 執行場景切割測試。", this);
             return;
         }
+
+        if (!detectionReady || cutStarted)
+            return;
+
+        cutStarted = true;
 
         if (frustumDetector == null)
             frustumDetector = GetComponent<PhotoFrustumDetector>();
@@ -169,11 +229,11 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             }
 
             if (TryCutCandidate(candidate, sourceFilter, sourceRenderer,
-                worldPlanes, createOutsideResults, out int candidateInsideCount, out int candidateOutsideCount))
+                worldPlanes, out int candidateInsideCount))
             {
                 successCount++;
                 insideCount += candidateInsideCount;
-                outsideCount += candidateOutsideCount;
+                outsideCount = 0;
             }
             else
             {
@@ -213,18 +273,15 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         MeshFilter sourceFilter,
         MeshRenderer sourceRenderer,
         Plane[] worldPlanes,
-        bool createOutsideResults,
-        out int insideCount,
-        out int outsideCount)
+        out int insideCount)
     {
         insideCount = 0;
-        outsideCount = 0;
 
         if (!MeshFrustumCutter.TryCut(
             sourceFilter.sharedMesh,
             source.transform,
             worldPlanes,
-            MeshCutRetainSide.Both,
+            MeshCutRetainSide.Inside,
             out MeshFrustumCutResult cutResult,
             out string error))
         {
@@ -258,21 +315,8 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             insideCount = 1;
         }
 
-        for (int i = 0; i < cutResult.OutsideMeshes.Count; i++)
-        {
-            if (createOutsideResults)
-            {
-                CreateResult(source, "Outside_" + (i + 1), cutResult.OutsideMeshes[i], sourceRenderer);
-                outsideCount++;
-            }
-            else if (cutResult.OutsideMeshes[i] != null)
-            {
-                Destroy(cutResult.OutsideMeshes[i]);
-            }
-        }
-
         Debug.Log(
-            $"{source.name}：Outside {outsideCount} 個，Inside {insideCount} 個。",
+            $"{source.name}：Inside {insideCount} 個。",
             source);
 
         return true;
@@ -347,6 +391,13 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         if (mesh == null || sourceTransform == null || captureCameraTransform == null)
         {
             error = "Mesh、來源 Transform 或 Capture Camera Transform 為空。";
+            return false;
+        }
+
+        // 不可讀取的 Mesh 不能安全地進行頂點座標轉換。
+        if (!mesh.isReadable)
+        {
+            error = $"Mesh「{mesh.name}」不可讀取，請檢查模型 Import Settings 的 Read/Write。";
             return false;
         }
 
