@@ -376,25 +376,15 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         if (cutResult.InsideMesh != null)
         {
-            // * 將 Inside Mesh 頂點轉換到 Capture Camera 局部座標。
-            if (!TryConvertMeshToCameraSpace(
-                cutResult.InsideMesh,
-                source.transform,
-                captureCameraTransform.worldToLocalMatrix,
-                out string conversionError))
-            {
-                Destroy(cutResult.InsideMesh);
-                Debug.LogError($"Scene Cut：{source.name} 相機座標轉換失敗：{conversionError}", source);
-                return false;
-            }
-
-            // * 預覽物件直接掛在 Capture Camera 下，Transform 使用 Identity。
+            // * 保留切割 Mesh 的來源局部頂點，不烘焙成 Capture Camera 局部座標。
+            // * 結果物件沿用來源世界 Transform，再掛到 Capture Camera 底下。
             CreateResult(
                 source,
-                "Inside_CameraSpace",
+                "Inside_ParentSpace",
                 cutResult.InsideMesh,
                 sourceRenderer,
                 captureCameraTransform,
+                false,
                 true);
 
             insideCount = 1;
@@ -413,15 +403,31 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         Mesh mesh,
         MeshRenderer sourceRenderer,
         Transform resultParent = null,
-        bool useIdentityTransform = false)
+        bool useIdentityTransform = false,
+        bool preserveWorldTransform = false)
     {
         if (mesh == null)
             return;
 
         GameObject result = new GameObject(source.name + "_SceneCut_" + suffix);
-        result.transform.SetParent(
-            resultParent != null ? resultParent : source.transform.parent,
-            false);
+
+        if (preserveWorldTransform)
+        {
+            // 先在來源原本的父物件下還原來源局部 Transform。
+            result.transform.SetParent(source.transform.parent, false);
+            result.transform.localPosition = source.transform.localPosition;
+            result.transform.localRotation = source.transform.localRotation;
+            result.transform.localScale = source.transform.localScale;
+
+            // 再改掛到 Capture Camera，保留原本世界姿態。
+            result.transform.SetParent(resultParent, true);
+        }
+        else
+        {
+            result.transform.SetParent(
+                resultParent != null ? resultParent : source.transform.parent,
+                false);
+        }
 
         if (useIdentityTransform)
         {
