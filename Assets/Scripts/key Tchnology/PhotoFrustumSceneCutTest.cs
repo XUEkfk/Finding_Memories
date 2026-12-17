@@ -17,6 +17,10 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     [SerializeField] private Material capMaterial;
 
     private readonly HashSet<GameObject> candidates = new HashSet<GameObject>();
+    private readonly Dictionary<GameObject, Matrix4x4> capturedCandidateMatrices =
+        new Dictionary<GameObject, Matrix4x4>();
+    private readonly Dictionary<GameObject, Mesh> capturedCandidateMeshes =
+        new Dictionary<GameObject, Mesh>();
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
     private Coroutine captureRoutine;
 
@@ -105,6 +109,8 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         cutRequested = cutAfterDetection;
         cutStarted = false;
         candidates.Clear();
+        capturedCandidateMatrices.Clear();
+        capturedCandidateMeshes.Clear();
         capturedWorldPlanes = null;
         capturedCaptureCameraTransform = null;
         capturedWorldToCameraMatrix = Matrix4x4.identity;
@@ -220,6 +226,18 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 continue;
             }
 
+            if (!capturedCandidateMatrices.TryGetValue(candidate, out Matrix4x4 capturedMatrix) ||
+                !capturedCandidateMeshes.TryGetValue(candidate, out Mesh capturedMesh) ||
+                !MatricesApproximatelyEqual(candidate.transform.localToWorldMatrix, capturedMatrix) ||
+                sourceFilter.sharedMesh != capturedMesh)
+            {
+                failedCount++;
+                Debug.LogError(
+                    $"Scene Cut：{candidate.name} 在偵測完成後 Transform 或來源 Mesh 已變更；為避免使用過期快照，本物件不進行切割，請重新偵測。",
+                    candidate);
+                continue;
+            }
+
             if (TryCutCandidate(
                 candidate,
                 sourceFilter,
@@ -254,6 +272,18 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         CollectUniqueCandidates();
+
+        capturedCandidateMatrices.Clear();
+        capturedCandidateMeshes.Clear();
+        foreach (GameObject candidate in candidates)
+        {
+            if (candidate == null)
+                continue;
+
+            capturedCandidateMatrices[candidate] = candidate.transform.localToWorldMatrix;
+            MeshFilter meshFilter = candidate.GetComponent<MeshFilter>();
+            capturedCandidateMeshes[candidate] = meshFilter != null ? meshFilter.sharedMesh : null;
+        }
 
         Plane[] planes =
         {
@@ -300,6 +330,19 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             if (candidate != null)
                 candidates.Add(candidate);
         }
+    }
+
+    private static bool MatricesApproximatelyEqual(Matrix4x4 a, Matrix4x4 b)
+    {
+        const float tolerance = 0.0001f;
+
+        for (int i = 0; i < 16; i++)
+        {
+            if (Mathf.Abs(a[i] - b[i]) > tolerance)
+                return false;
+        }
+
+        return true;
     }
 
     private bool TryCutCandidate(
