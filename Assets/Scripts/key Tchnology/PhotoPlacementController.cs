@@ -206,8 +206,7 @@ public class PhotoPlacementController : MonoBehaviour
 
     /// <summary>
     /// 確認照片生成。
-    /// 照片本身不會移動。
-    /// 生成位置使用 Ray 命中點，方向使用玩家水平面向。
+    /// Anchor 只驗證瞄準位置是否有效，不參與切割結果的座標定位。
     /// </summary>
     public void ConfirmPlacement()
     {
@@ -283,7 +282,7 @@ public class PhotoPlacementController : MonoBehaviour
         EndPlacement();
 
         Debug.Log(
-            "照片生成成功！生成位置使用 Ray 命中點，照片已刪除。",
+            "照片生成成功！切割結果已複製到 B Camera，照片已刪除。",
             this
         );
 
