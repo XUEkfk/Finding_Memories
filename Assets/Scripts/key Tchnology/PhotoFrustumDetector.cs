@@ -368,9 +368,9 @@ public class PhotoFrustumDetector : MonoBehaviour
         if ((detectableLayers.value & (1 << candidate.layer)) == 0)
             return;
 
-        Renderer candidateRenderer = candidate.GetComponent<Renderer>();
-        if (candidateRenderer == null)
-            candidateRenderer = candidate.GetComponentInChildren<Renderer>();
+        // SceneCutTest 目前只支援同一個 GameObject 上的 MeshFilter／MeshRenderer。
+        // 偵測階段也採用相同條件，避免登記之後無法被正式切割的候選物件。
+        MeshRenderer candidateRenderer = candidate.GetComponent<MeshRenderer>();
         if (requireMeshRenderer && candidateRenderer == null)
             return;
 
@@ -396,18 +396,10 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private GameObject ResolveCandidate(Collider other)
     {
-        if (other.attachedRigidbody != null)
-        {
-            MeshFilter rigidbodyMesh = other.attachedRigidbody.GetComponent<MeshFilter>();
-            if (rigidbodyMesh != null)
-                return rigidbodyMesh.gameObject;
-        }
-
+        // 優先使用 Collider 自身或最近父階層上的 MeshFilter。
+        // 不可直接跳到 attachedRigidbody 根物件，否則可能選到另一個 MeshFilter。
         MeshFilter meshFilter = other.GetComponentInParent<MeshFilter>();
-        if (meshFilter == null)
-            return null;
-
-        return meshFilter.gameObject;
+        return meshFilter != null ? meshFilter.gameObject : null;
     }
 
     private void ClearResults()
