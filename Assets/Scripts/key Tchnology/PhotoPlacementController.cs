@@ -27,7 +27,6 @@ public class PhotoPlacementController : MonoBehaviour
     private Transform activePhoto;
 
     private PhotoPlacementAnchor currentAnchor;
-    private Vector3 currentHitPoint;
     private bool hasValidTarget;
 
     public event Action<Transform> PlacementConfirmed;
@@ -76,7 +75,6 @@ public class PhotoPlacementController : MonoBehaviour
         cameraTransform = cameraReference;
 
         currentAnchor = null;
-        currentHitPoint = Vector3.zero;
         hasValidTarget = false;
 
         state = PlacementState.Placing;
@@ -116,7 +114,6 @@ public class PhotoPlacementController : MonoBehaviour
             if (anchor != null)
             {
                 currentAnchor = anchor;
-                currentHitPoint = hit.point;
                 hasValidTarget = true;
             }
         }
@@ -168,30 +165,10 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
-        // 取得玩家目前水平面向，排除相機上下俯仰。
-        Vector3 horizontalForward = cameraTransform.forward;
-        horizontalForward.y = 0f;
-
-        if (horizontalForward.sqrMagnitude < 0.001f)
-        {
-            Debug.LogWarning("無法取得有效的水平面向。", this);
-            return;
-        }
-
-        horizontalForward.Normalize();
-
-        Quaternion playerFacingRotation =
-            Quaternion.LookRotation(horizontalForward, Vector3.up);
-
         Transform confirmedPhoto = activePhoto;
 
-        // 使用 Ray 命中點生成，不移動照片。
-        bool generated = sceneGenerator.TryGenerate(
-            currentHitPoint,
-            playerFacingRotation,
-            cameraTransform,
-            confirmedPhoto
-        );
+        // #15：直接將 Capture Camera 的切割結果複製到玩家相機（B Camera）。
+        bool generated = sceneGenerator.TryGenerate(cameraTransform);
 
         if (!generated)
         {
@@ -218,7 +195,7 @@ public class PhotoPlacementController : MonoBehaviour
         EndPlacement();
 
         Debug.Log(
-            "照片生成成功！生成位置使用 Ray 命中點，照片已刪除。",
+            "照片幾何已複製至 B Camera，照片已刪除。",
             this
         );
 
@@ -264,7 +241,6 @@ public class PhotoPlacementController : MonoBehaviour
         activePhoto = null;
         cameraTransform = null;
         currentAnchor = null;
-        currentHitPoint = Vector3.zero;
         hasValidTarget = false;
 
         state = PlacementState.Idle;
