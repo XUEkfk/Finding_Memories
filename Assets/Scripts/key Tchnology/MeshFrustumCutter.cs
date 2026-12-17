@@ -46,9 +46,22 @@ public static class MeshFrustumCutter
         result = null;
         error = null;
 
-        if (source == null || source.vertexCount == 0)
+        if (source == null)
         {
             error = "來源 Mesh 為空。";
+            return false;
+        }
+
+        // * ClassifyMeshSide 需要讀取頂點；先擋下不可讀取的來源 Mesh，避免 Unity API 紅色錯誤。
+        if (!source.isReadable)
+        {
+            error = $"來源 Mesh「{source.name}」不可讀取，請檢查模型 Import Settings 的 Read/Write。";
+            return false;
+        }
+
+        if (source.vertexCount == 0)
+        {
+            error = "來源 Mesh 沒有頂點。";
             return false;
         }
 
