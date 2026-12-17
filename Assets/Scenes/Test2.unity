@@ -779,7 +779,6 @@ GameObject:
   - component: {fileID: 183595575}
   - component: {fileID: 183595574}
   - component: {fileID: 183595573}
-  - component: {fileID: 183595572}
   - component: {fileID: 183595571}
   m_Layer: 0
   m_Name: TestPhoto 2 (1)
@@ -802,19 +801,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::InteractionObject
   objectName: Teatpoho2
   objectStatus: -1
---- !u!114 &183595572
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 183595570}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5c8fb7a9cacc88e4d80e464fd9f13896, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMappingReference
-  mapping: {fileID: 11400000, guid: 068e8ea5a247688459e44e4e39b1d330, type: 2}
 --- !u!54 &183595573
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -4212,7 +4198,6 @@ GameObject:
   - component: {fileID: 1058731692}
   - component: {fileID: 1058731691}
   - component: {fileID: 1058731690}
-  - component: {fileID: 1058731689}
   - component: {fileID: 1058731688}
   m_Layer: 0
   m_Name: TestPhoto 2
@@ -4235,19 +4220,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::InteractionObject
   objectName: Teatpoho2
   objectStatus: -1
---- !u!114 &1058731689
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1058731687}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5c8fb7a9cacc88e4d80e464fd9f13896, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMappingReference
-  mapping: {fileID: 11400000, guid: 5643b7d4be6efca4a92f9d217fcee52b, type: 2}
 --- !u!54 &1058731690
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -6154,7 +6126,6 @@ GameObject:
   - component: {fileID: 1384552666}
   - component: {fileID: 1384552665}
   - component: {fileID: 1384552664}
-  - component: {fileID: 1384552670}
   - component: {fileID: 1384552669}
   m_Layer: 0
   m_Name: TestPhoto
@@ -6297,19 +6268,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::InteractionObject
   objectName: Teatpoho
   objectStatus: -1
---- !u!114 &1384552670
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1384552662}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5c8fb7a9cacc88e4d80e464fd9f13896, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMappingReference
-  mapping: {fileID: 11400000, guid: 5643b7d4be6efca4a92f9d217fcee52b, type: 2}
 --- !u!1 &1392887333
 GameObject:
   m_ObjectHideFlags: 0
