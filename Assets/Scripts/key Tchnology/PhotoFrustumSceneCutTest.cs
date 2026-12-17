@@ -25,10 +25,10 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
     private Coroutine captureRoutine;
 
-    // 偵測完成時凍結候選物件、四個世界平面及相機座標基準。
+    // 偵測完成時凍結候選物件與四個世界平面。
+    // 座標轉換沿用舊版：真正切割時讀取 Capture Camera 當下的 worldToLocalMatrix。
     private Plane[] capturedWorldPlanes;
     private Transform capturedCaptureCameraTransform;
-    private Matrix4x4 capturedWorldToCameraMatrix;
 
     public IReadOnlyList<GameObject> GeneratedResults => generatedObjects;
 
@@ -120,7 +120,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         capturedCandidateMeshes.Clear();
         capturedWorldPlanes = null;
         capturedCaptureCameraTransform = null;
-        capturedWorldToCameraMatrix = Matrix4x4.identity;
 
         captureRoutine = StartCoroutine(CaptureDetectionRoutine());
     }
@@ -201,21 +200,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return;
         }
 
-        // 切割前再次驗證相機仍處於建立偵測平面時的座標基準。
-        // 若相機已移動，禁止將舊座標的 Mesh 掛到新的 Camera Transform。
-        if (!MatricesApproximatelyEqual(
-            capturedCaptureCameraTransform.worldToLocalMatrix,
-            capturedWorldToCameraMatrix))
-        {
-            cutRequested = false;
-            detectionReady = false;
-            Debug.LogError(
-                "Scene Cut 取消：Capture Camera 在偵測快照建立後已移動或旋轉。" +
-                "為避免所有模型錯誤集中到相機附近，請重新執行照片擷取。",
-                this);
-            return;
-        }
-
         if (generatedObjects.Count > 0)
         {
             cutRequested = false;
@@ -266,7 +250,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 sourceRenderer,
                 capturedWorldPlanes,
                 capturedCaptureCameraTransform,
-                capturedWorldToCameraMatrix,
                 out int candidateInsideCount))
             {
                 successCount++;
@@ -328,25 +311,9 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         Transform captureCameraTransform = frustumDetector.CaptureCamera.transform;
-        Matrix4x4 detectedWorldToCameraMatrix =
-            frustumDetector.CaptureCameraWorldToLocalMatrix;
-
-        // Trigger 收集期間若 Capture Camera 移動，候選平面與相機座標基準就不再一致。
-        // 必須拒絕這次快照，不能把舊平面轉出的頂點掛到新位置的 Camera。
-        if (!MatricesApproximatelyEqual(
-            captureCameraTransform.worldToLocalMatrix,
-            detectedWorldToCameraMatrix))
-        {
-            Debug.LogError(
-                "照片擷取失敗：Capture Camera 在建立偵測體積後發生位移或旋轉，" +
-                "本次候選平面與相機座標基準不一致。請固定 Capture Camera 後重新偵測。",
-                this);
-            candidates.Clear();
-            return false;
-        }
-
+        // 偵測快照只固定候選與四個世界平面。
+        // 相機矩陣不在這裡凍結，避免改變舊版「切割當下讀取相機座標」的行為。
         capturedCaptureCameraTransform = captureCameraTransform;
-        capturedWorldToCameraMatrix = detectedWorldToCameraMatrix;
         capturedWorldPlanes = planes;
 
         return true;
@@ -391,7 +358,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         MeshRenderer sourceRenderer,
         Plane[] worldPlanes,
         Transform captureCameraTransform,
-        Matrix4x4 worldToCameraMatrix,
         out int insideCount)
     {
         insideCount = 0;
@@ -414,7 +380,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             if (!TryConvertMeshToCameraSpace(
                 cutResult.InsideMesh,
                 source.transform,
-                worldToCameraMatrix,
+                captureCameraTransform.worldToLocalMatrix,
                 out string conversionError))
             {
                 Destroy(cutResult.InsideMesh);
