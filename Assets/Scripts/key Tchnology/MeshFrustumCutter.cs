@@ -98,12 +98,7 @@ public static class MeshFrustumCutter
         Mesh workingMesh = Object.Instantiate(source);
         workingMesh.name = source.name + "_FrustumCut_Working";
 
-       /* if (!workingMesh.isReadable)
-        {
-            error = $"複製後的 Runtime Mesh「{workingMesh.name}」仍不可讀取，無法執行頂點分類。";
-            DestroyMesh(workingMesh);
-            return false;
-        }*/
+
 
         if (workingMesh.vertexCount == 0)
         {
