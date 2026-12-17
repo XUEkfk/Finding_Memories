@@ -20,6 +20,13 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
     private Coroutine captureRoutine;
 
+    // 偵測完成時凍結候選物件、四個世界平面及相機座標基準。
+    private Plane[] capturedWorldPlanes;
+    private Transform capturedCaptureCameraTransform;
+    private Matrix4x4 capturedWorldToCameraMatrix;
+
+    public IReadOnlyList<GameObject> GeneratedResults => generatedObjects;
+
     // 拿起照片只完成偵測；進入 B 相機對準模式後才允許切割。
     private bool detectionReady;
     private bool cutRequested;
@@ -98,6 +105,9 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         cutRequested = cutAfterDetection;
         cutStarted = false;
         candidates.Clear();
+        capturedWorldPlanes = null;
+        capturedCaptureCameraTransform = null;
+        capturedWorldToCameraMatrix = Matrix4x4.identity;
 
         captureRoutine = StartCoroutine(CaptureDetectionRoutine());
     }
@@ -139,8 +149,17 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             yield break;
         }
 
+        if (!CaptureDetectionSnapshot())
+        {
+            captureRoutine = null;
+            cutRequested = false;
+            yield break;
+        }
+
         detectionReady = true;
-        Debug.Log("A Capture Camera 偵測完成；候選物件與切割平面已保存，等待 B 相機對準。", this);
+        Debug.Log(
+            $"A Capture Camera 偵測完成：已固定 {candidates.Count} 個候選物件、四個切割平面與相機座標基準，等待 B 相機對準。",
+            this);
 
         // 若玩家在偵測尚未完成時已進入對準模式，現在才執行切割。
         if (cutRequested && !cutStarted)
@@ -160,56 +179,29 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         if (!detectionReady || cutStarted)
             return;
 
-        cutStarted = true;
-
-        if (frustumDetector == null)
-            frustumDetector = GetComponent<PhotoFrustumDetector>();
-
-        if (frustumDetector == null)
+        if (capturedCaptureCameraTransform == null ||
+            capturedWorldPlanes == null ||
+            capturedWorldPlanes.Length != 4)
         {
-            Debug.LogError("Scene Cut 失敗：找不到 PhotoFrustumDetector。", this);
-            return;
-        }
-
-        // * 相機座標轉換需要明確的 Capture Camera。
-        if (frustumDetector.CaptureCamera == null)
-        {
-            Debug.LogError("Scene Cut 失敗：PhotoFrustumDetector 尚未指定 Capture Camera。", this);
+            cutRequested = false;
+            Debug.LogError("Scene Cut 失敗：沒有完整的 A Capture Camera 偵測快照。", this);
             return;
         }
 
         if (generatedObjects.Count > 0)
         {
+            cutRequested = false;
             Debug.LogWarning("已有上一輪輸出，請先執行 B2 / Clear Scene Cut Results。", this);
             return;
         }
 
-        Plane[] worldPlanes =
-        {
-            frustumDetector.LeftBoundaryPlane,
-            frustumDetector.RightBoundaryPlane,
-            frustumDetector.TopBoundaryPlane,
-            frustumDetector.BottomBoundaryPlane
-        };
-
-        for (int i = 0; i < worldPlanes.Length; i++)
-        {
-            if (worldPlanes[i].normal.sqrMagnitude < 0.9f)
-            {
-                Debug.LogError(
-                    "Scene Cut 失敗：四個數學平面尚未建立。請先在 PhotoFrustumDetector 執行 Phase A 偵測。",
-                    this);
-                return;
-            }
-        }
-
-        CollectUniqueCandidates();
+        cutStarted = true;
+        cutRequested = false;
 
         int successCount = 0;
         int failedCount = 0;
         int unsupportedCount = 0;
         int insideCount = 0;
-        int outsideCount = 0;
 
         foreach (GameObject candidate in candidates)
         {
@@ -228,12 +220,17 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 continue;
             }
 
-            if (TryCutCandidate(candidate, sourceFilter, sourceRenderer,
-                worldPlanes, out int candidateInsideCount))
+            if (TryCutCandidate(
+                candidate,
+                sourceFilter,
+                sourceRenderer,
+                capturedWorldPlanes,
+                capturedCaptureCameraTransform,
+                capturedWorldToCameraMatrix,
+                out int candidateInsideCount))
             {
                 successCount++;
                 insideCount += candidateInsideCount;
-                outsideCount = 0;
             }
             else
             {
@@ -242,10 +239,47 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         Debug.Log(
-            $"Scene Cut 完成：候選 {candidates.Count} 個，成功 {successCount} 個，" +
-            $"失敗 {failedCount} 個，不支援 {unsupportedCount} 個；" +
-            $"Inside {insideCount} 個，Outside {outsideCount} 個。原始物件均未刪除或隱藏。",
+            $"Scene Cut 完成：快照候選 {candidates.Count} 個，成功 {successCount} 個，" +
+            $"失敗 {failedCount} 個，不支援 {unsupportedCount} 個；Inside {insideCount} 個。" +
+            "本次切割使用偵測完成時保存的候選物件、平面與相機座標基準；原始物件均未刪除或隱藏。",
             this);
+    }
+
+    private bool CaptureDetectionSnapshot()
+    {
+        if (frustumDetector == null || frustumDetector.CaptureCamera == null)
+        {
+            Debug.LogError("照片擷取失敗：Detector 未指定有效的 Capture Camera。", this);
+            return false;
+        }
+
+        CollectUniqueCandidates();
+
+        Plane[] planes =
+        {
+            frustumDetector.LeftBoundaryPlane,
+            frustumDetector.RightBoundaryPlane,
+            frustumDetector.TopBoundaryPlane,
+            frustumDetector.BottomBoundaryPlane
+        };
+
+        for (int i = 0; i < planes.Length; i++)
+        {
+            if (planes[i].normal.sqrMagnitude < 0.9f)
+            {
+                Debug.LogError(
+                    $"照片擷取失敗：第 {i + 1} 個數學平面無效，無法建立偵測快照。",
+                    this);
+                candidates.Clear();
+                return false;
+            }
+        }
+
+        capturedCaptureCameraTransform = frustumDetector.CaptureCamera.transform;
+        capturedWorldToCameraMatrix = capturedCaptureCameraTransform.worldToLocalMatrix;
+        capturedWorldPlanes = planes;
+
+        return true;
     }
 
     private void CollectUniqueCandidates()
@@ -273,6 +307,8 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         MeshFilter sourceFilter,
         MeshRenderer sourceRenderer,
         Plane[] worldPlanes,
+        Transform captureCameraTransform,
+        Matrix4x4 worldToCameraMatrix,
         out int insideCount)
     {
         insideCount = 0;
@@ -295,7 +331,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             if (!TryConvertMeshToCameraSpace(
                 cutResult.InsideMesh,
                 source.transform,
-                frustumDetector.CaptureCamera.transform,
+                worldToCameraMatrix,
                 out string conversionError))
             {
                 Destroy(cutResult.InsideMesh);
@@ -309,7 +345,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 "Inside_CameraSpace",
                 cutResult.InsideMesh,
                 sourceRenderer,
-                frustumDetector.CaptureCamera.transform,
+                captureCameraTransform,
                 true);
 
             insideCount = 1;
@@ -383,14 +419,14 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     private bool TryConvertMeshToCameraSpace(
         Mesh mesh,
         Transform sourceTransform,
-        Transform captureCameraTransform,
+        Matrix4x4 worldToCameraMatrix,
         out string error)
     {
         error = null;
 
-        if (mesh == null || sourceTransform == null || captureCameraTransform == null)
+        if (mesh == null || sourceTransform == null)
         {
-            error = "Mesh、來源 Transform 或 Capture Camera Transform 為空。";
+            error = "Mesh 或來源 Transform 為空。";
             return false;
         }
 
@@ -402,7 +438,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         Matrix4x4 sourceToCamera =
-            captureCameraTransform.worldToLocalMatrix *
+            worldToCameraMatrix *
             sourceTransform.localToWorldMatrix;
 
         float determinant = sourceToCamera.determinant;
