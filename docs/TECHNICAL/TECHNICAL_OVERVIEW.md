@@ -1,66 +1,81 @@
 # 技術總覽
 
 ## 技術方向
-本專案正式採用動態擷取型照片幾何流程。Capture Camera 拍攝來源場景，依相機視錐擷取場景既有 Mesh；玩家放置照片時，再依照片的目的地範圍切割目前場景並放入保存的幾何。
+本專案目前正式採用「相機空間複製」流程。Capture Camera 拍攝來源場景，依相機視錐偵測候選物件，使用共用 Runtime Mesh Cutting 核心取得視錐內的來源幾何，再將結果轉換至 Capture Camera 局部座標。後續由 #15 將切割結果複製到 B Camera 底下呈現。
+
+目前不使用 Photo Geometry Data 容器，也不在放置端切割或替換目的地原始 Mesh。
 
 技術參考分工：
 - **Viewfinder**：遊戲概念與照片改變空間的設計參考。公開資料不等於原作完整內部技術規格。
 - **TNTC**：第三方 Unity 技術重現，作為視錐偵測與 Mesh Cutting 的實作研究參考；不是 Viewfinder 原始程式碼，也不代表本專案直接移植整套方案。
 
 ## 系統責任
+
 | Issue | 責任 |
 |---|---|
-| #12 | 共用四平面 Runtime Mesh Cutting 核心，Inside／Outside 策略、API 與核心測試 |
-| #13 | Capture Camera、Render Texture、來源視錐偵測、候選收集、來源幾何擷取及 Photo Geometry Data |
-| #15 | 目的地範圍、候選收集、Outside 切割、場景替換、幾何放置與失敗復原 |
+| #12 | 共用四平面 Runtime Mesh Cutting 核心，提供 Inside／Outside 策略及結果 |
+| #13 | Capture Camera、Render Texture、來源視錐偵測、候選收集、Inside 切割、相機空間幾何結果 |
+| #15 | 接收 #13 切割結果，複製到 B Camera，驗證呈現與多照片並存 |
 | #9／#10 | 照片持有、對焦、位置、深度與旋轉 |
 | #11 | 照片放置合法性驗證 |
 
-拍攝端與放置端共用切割演算法，但各自保有獨立流程與責任。
+#12 提供通用切割能力；目前正式流程由 #13 呼叫 Inside。Outside 能力保留，但 #15 不再呼叫目的地 Outside 切割。
 
 ## 核心資料流程
 
-### 拍攝端
+### 拍攝與來源擷取（#13）
 1. Capture Camera 拍攝來源場景。
 2. Render Texture 保存照片畫面。
-3. Frustum Detection 產生四個數學邊界平面及候選物件。
-4. 將候選 Mesh 與 Inside 策略交給 #12。
-5. 將回傳幾何轉換至照片參考座標並保存 Photo Geometry Data。
+3. Frustum Detection 依視錐偵測候選物件。
+4. 候選 Mesh 與 Inside 策略交給 #12。
+5. 接收切割結果並轉換至 Capture Camera 局部座標。
+6. 將相機空間幾何結果交給 #15。
 
-### 放置端
-1. 讀取 Photo Geometry Data 與照片最終目的地 Transform。
-2. 建立目的地替換視錐並收集目的地候選 Mesh。
-3. 將候選 Mesh 與 Outside 策略交給 #12。
-4. 保留目的地視錐外幾何。
-5. 將照片保存幾何轉換並放入目的地。
-6. 完成原場景替換或執行失敗復原。
+### B Camera 複製與呈現（#15）
+1. 接收 #13 的切割結果。
+2. 複製切割結果物件至 B Camera 底下。
+3. 初始 Local Transform 使用 Identity 作為預期基準。
+4. 驗證 MeshFilter／MeshRenderer、材質與必要元件。
+5. 驗證 B Camera 與 Capture Camera 的投影相容性。
+6. 驗證遮擋、呈現及多張照片同時存在。
 
-## 場景配置概念
-目前規劃 A、B 兩區位於同一個 Unity Scene：
-- A：玩家可見的目前場景。
-- B：Capture Camera 的來源場景區域，正常玩家視角下隱藏。
+目前 #15 尚待實作與驗收，以上為目標流程，不代表已完成。
 
-實際物件分類、候選收集規則與相機生命週期仍由 #13／#15 實作確認。
+## 相機與座標關係
+- Capture Camera 負責拍攝及視錐偵測。
+- 切割結果轉換至 Capture Camera 局部座標。
+- 已確認目前 Inside 結果位於 Capture Camera 底下，會跟隨其移動與旋轉。
+- B Camera 是複製結果的呈現端。
+- B Camera 投影需與 Capture Camera 相容，具體參數需實測。
+- 不得未經確認更改玩家 Main Camera。
+- 不得在文件中預先指定未經測試的座標矩陣公式或乘法順序。
 
 ## 共用 Mesh Cutting
-目前已有 MeshPlaneCutter 單平面切割原型，以及兩支四平面流程測試程式：
+#12 保留 Inside／Outside 通用策略。現有測試程式包括：
 - PhotoFrustumSequentialCutTest
 - PhotoFrustumSceneCutTest
 
-現階段四平面流程與平面轉換邏輯仍存在於測試程式中。#12 的正式工作是整理成可由 #13、#15 共用的核心，而不是把測試程式直接當成最終架構。
+目前 #13 使用 #12 的 Inside 策略擷取視錐內來源幾何。#15 不執行目的地 Mesh Cutting。Outside 能力不代表目前放置流程會使用它。
 
-## 座標轉換
-來源幾何與目的地 Transform 的座標轉換方式尚未定案。需研究參考遊戲、TNTC 技術重現與本專案既有程式，並以實際測試確認座標基準、矩陣組合及乘法順序。未完成前不得將某個推測公式寫成正式規格。
+## 已實測紀錄（2026-12-16）
+- Scene Cut 候選 31 個、成功 31 個、失敗 0 個、不支援 0 個。
+- Inside 31 個、Outside 15 個。
+- 原始來源物件未刪除或隱藏。
+- 31 個 Inside 結果位於 Capture Camera 底下，會跟隨其移動與旋轉。
+- 使用者確認目前幾何位置與 Render Texture 畫面觀察吻合。
+- Bottom Trigger 紅標經使用者後續修改後已消失，移動 Capture Camera 未復現。
+- 偵測完成訊息重複兩次仍待查。
+
+這些紀錄只支持來源偵測、切割與相機空間結果，不代表 B Camera 複製已完成。
 
 ## 技術基線
 Unity 與套件版本以 ProjectSettings/ProjectVersion.txt、Packages/manifest.json 及 Packages/packages-lock.json 為準。
 
 ## 目前實作狀態
-- **原型已測試**：視錐偵測、單平面切割、四平面連續切割、場景候選物件收集與結果生成。
-- **待正式整理**：#12 共用核心 API、錯誤狀態與獨立測試。
-- **待實作**：#13 動態 Capture Camera 與 Photo Geometry Data。
-- **待實作**：#15 目的地正式替換與失敗復原。
-- **待整合**：#9／#10／#11 與拍攝、放置流程的端到端串接。
+- **已實測**：Capture Camera、視錐候選偵測、Inside 切割、相機空間轉換與跟隨。
+- **待 #15 實作**：將切割結果複製到 B Camera。
+- **待 #15 驗收**：投影相容性、材質、遮擋、多張照片並存與清理。
+- **待整合**：照片操作與合法性驗證流程的端到端串接。
 
 ## 不可混淆的技術限制
 Render Texture 是影像，不是 3D 幾何資料。來源幾何取自 Unity 場景中的 Mesh。Mesh 支援範圍、材質、Collider、階層與複雜拓樸仍須逐項驗證。
