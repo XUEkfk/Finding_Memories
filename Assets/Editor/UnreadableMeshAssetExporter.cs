@@ -200,11 +200,12 @@ public sealed class UnreadableMeshAssetExporter : EditorWindow
                     }
                     else
                     {
-                        var nativeIndices = new NativeArray<uint>(indexCount, Allocator.Temp);
+                        // Unity 2022.3 的 MeshData.GetIndices 使用 NativeArray<int>，不接受 uint。
+                        var nativeIndices = new NativeArray<int>(indexCount, Allocator.Temp);
                         data.GetIndices(nativeIndices, subMesh, true);
 
                         for (int i = 0; i < indexCount; i++)
-                            indices[i] = checked((int)nativeIndices[i]);
+                            indices[i] = nativeIndices[i];
 
                         nativeIndices.Dispose();
                     }
