@@ -28,7 +28,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         if (frustumDetector == null)
-            frustumDetector = GetComponent<PhotoFrustumDetector>();
+            frustumDetector = FindFirstObjectByType<PhotoFrustumDetector>();
 
         if (frustumDetector == null)
         {
