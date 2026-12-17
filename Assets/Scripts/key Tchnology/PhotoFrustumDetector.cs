@@ -64,6 +64,7 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     // * 提供 Phase A 使用的 Capture Camera，供幾何座標轉換使用。
     public Camera CaptureCamera => captureCamera;
+    public bool IsDetecting => isDetecting;
 
     private void Awake()
     {
