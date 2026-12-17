@@ -6965,7 +6965,7 @@ MonoBehaviour:
   interactDistance: 3
   dropDistance: 1.5
   longPressDuration: 0.5
-  photoFrustumSceneCutTest: {fileID: 0}
+  photoFrustumSceneCutTest: {fileID: 8246047663200175979}
 --- !u!114 &1652822874
 MonoBehaviour:
   m_ObjectHideFlags: 0
