@@ -182,11 +182,32 @@ public sealed class UnreadableMeshAssetExporter : EditorWindow
                             "目前切割核心只支援 Triangles。");
                     }
 
-                    int indexCount = checked((int)data.GetIndexCount(subMesh));
-                    var nativeIndices = new NativeArray<int>(indexCount, Allocator.Temp);
-                    data.GetIndices(nativeIndices, subMesh, true);
-                    int[] indices = nativeIndices.ToArray();
-                    nativeIndices.Dispose();
+                    // MeshData 沒有 GetIndexCount；索引數量由 SubMeshDescriptor.indexCount 提供。
+                    int indexCount = descriptor.indexCount;
+                    int[] indices = new int[indexCount];
+
+                    // 讀取索引時使用與來源 IndexFormat 相同的元素型別。
+                    // applyBaseVertex=true，轉成 int 後即可直接寫入新 Mesh。
+                    if (source.indexFormat == IndexFormat.UInt16)
+                    {
+                        var nativeIndices = new NativeArray<ushort>(indexCount, Allocator.Temp);
+                        data.GetIndices(nativeIndices, subMesh, true);
+
+                        for (int i = 0; i < indexCount; i++)
+                            indices[i] = nativeIndices[i];
+
+                        nativeIndices.Dispose();
+                    }
+                    else
+                    {
+                        var nativeIndices = new NativeArray<uint>(indexCount, Allocator.Temp);
+                        data.GetIndices(nativeIndices, subMesh, true);
+
+                        for (int i = 0; i < indexCount; i++)
+                            indices[i] = checked((int)nativeIndices[i]);
+
+                        nativeIndices.Dispose();
+                    }
 
                     output.SetIndices(
                         indices,
