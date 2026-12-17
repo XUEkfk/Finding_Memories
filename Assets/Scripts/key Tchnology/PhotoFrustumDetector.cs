@@ -62,6 +62,11 @@ public class PhotoFrustumDetector : MonoBehaviour
     public Plane TopBoundaryPlane => topBoundaryPlane;
     public Plane BottomBoundaryPlane => bottomBoundaryPlane;
 
+    // * 提供玩家流程判斷偵測是否完成，避免對焦時切割到未完成的候選集合。
+    public bool IsDetecting => isDetecting;
+    public bool HasDetectionResult { get; private set; }
+    public event System.Action<bool> DetectionCompleted;
+
     // * 提供 Phase A 使用的 Capture Camera，供幾何座標轉換使用。
     public Camera CaptureCamera => captureCamera;
 
@@ -96,6 +101,7 @@ public class PhotoFrustumDetector : MonoBehaviour
             return;
         }
 
+        HasDetectionResult = false;
         isDetecting = true;
         StartCoroutine(DetectRoutine());
     }
@@ -104,7 +110,9 @@ public class PhotoFrustumDetector : MonoBehaviour
     {
         if (!TryBuildGeometry())
         {
+            HasDetectionResult = false;
             isDetecting = false;
+            DetectionCompleted?.Invoke(false);
             yield break;
         }
 
@@ -127,7 +135,9 @@ public class PhotoFrustumDetector : MonoBehaviour
             this
         );
 
+        HasDetectionResult = true;
         isDetecting = false;
+        DetectionCompleted?.Invoke(true);
     }
 
     private bool TryBuildGeometry()
