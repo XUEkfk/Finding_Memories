@@ -238,13 +238,12 @@ public class PlayerInteraction : MonoBehaviour
         // 可對焦互動的照片啟動 Capture Camera 偵測；不再依賴照片上的 Mapping 元件。
         if (target.CanBeInteractedWith)
         {
-            if (photoFrustumSceneCutTest == null)
-                photoFrustumSceneCutTest = FindFirstObjectByType<PhotoFrustumSceneCutTest>();
-
             if (photoFrustumSceneCutTest != null)
                 photoFrustumSceneCutTest.CaptureOnPhotoPickup();
             else
-                Debug.LogError("可對焦物件已拿取，但找不到 PhotoFrustumSceneCutTest。", this);
+                Debug.LogError(
+                    "可對焦物件已拿取，但 PlayerInteraction 尚未在 Inspector 指定對應的 PhotoFrustumSceneCutTest。",
+                    this);
         }
 
         Debug.Log("拿取物件：" + target.ObjectName, this);
