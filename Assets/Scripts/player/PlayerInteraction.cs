@@ -48,6 +48,7 @@ public class PlayerInteraction : MonoBehaviour
 
     public bool IsAiming => isAiming;
     public GameObject HeldObject => heldObject;
+    public PhotoFrustumSceneCutTest CaptureGeometrySource => photoFrustumSceneCutTest;
 
     public void Initialize(
         InputAction interact,
