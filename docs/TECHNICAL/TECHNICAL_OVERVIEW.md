@@ -14,7 +14,7 @@
 - A Camera（Capture Camera）拍攝來源場景；Render Texture 只負責照片畫面。
 - Detector 使用 Capture Camera 的實際 FOV、Aspect、Near/Far 建立偵測體積。
 - Trigger 只收集候選物件；真正切割使用四個數學平面。
-- 偵測完成時，SceneCutTest 固定候選物件集合、四個世界平面及建立平面時的 Capture Camera 座標矩陣。
+- 偵測完成時，SceneCutTest 固定候選物件集合、候選物件 Transform／Mesh 參照、四個世界平面及建立平面時的 Capture Camera 座標矩陣。
 - 進入照片對準模式後，SceneCutTest 使用該次快照呼叫共用 Mesh Cutting 核心，保留 Inside，轉換成 Capture Camera 局部座標。
 - 確認放置後，PhotoSceneGenerator 將切割結果的 Mesh 複製成獨立 Mesh 實例，掛到玩家 B Camera 底下呈現。
 - 不使用照片 Mapping、預製 GeometryPackage 配對、Photo Geometry Data 容器或目的地 Mesh Cutting。
@@ -118,14 +118,15 @@ classDiagram
 ## 主要責任與資料流
 
 ### 1. 偵測階段
-- `PlayerInteraction.Pickup()` 對可對焦互動物件啟動 `CaptureOnPhotoPickup()`，不再檢查照片是否掛有 Mapping。
+- `PlayerInteraction.Pickup()` 對可對焦互動物件啟動 `CaptureOnPhotoPickup()`，不再檢查照片是否掛有 Mapping；`PhotoFrustumSceneCutTest` 必須由 Inspector 明確指定，避免多個 Detector 時全域搜尋到錯誤來源。
 - `PhotoFrustumDetector` 只接受明確指定的 Capture Camera；不再有 Photo Reference／PhotoSceneMapping 後備路徑。
 - `PhotoFrustumTriggerRelay` 將 Trigger Collider 回報給 Detector。
 - Detector 必須成功建立四個邊界 Trigger 與中央 Trigger，完整五個體積缺一不可；部分建立不會回報偵測成功。
+- 候選解析使用 Collider 自身或最近父階層的 MeshFilter，並要求同一個 GameObject 具有 MeshRenderer，與目前 SceneCutTest 的切割支援條件一致。
 
 ### 2. 延後切割階段
 - 偵測完成後，`PhotoFrustumSceneCutTest` 將五組候選集合去重，並保存候選物件、四個世界平面及 Detector 建立平面時的相機座標矩陣。
-- 進入對準模式時只切割一次；不重新讀取 Detector 當下的候選集合或平面。
+- 進入對準模式時只切割一次；不重新讀取 Detector 當下的候選集合或平面。若候選物件 Transform 或 Mesh 參照在偵測後改變，該候選會被拒絕並要求重新偵測。
 - 切割核心保留 Inside／Outside／Both 通用策略；目前照片流程只使用 Inside。
 - SceneCutTest 負責切割結果轉換、輸出 GameObject 建立及其 Mesh 資源清理。
 
