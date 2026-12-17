@@ -498,9 +498,17 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
             MeshFilter filter = result.GetComponent<MeshFilter>();
             if (filter != null && filter.sharedMesh != null)
-                Destroy(filter.sharedMesh);
+            {
+                if (Application.isPlaying)
+                    Destroy(filter.sharedMesh);
+                else
+                    DestroyImmediate(filter.sharedMesh);
+            }
 
-            Destroy(result);
+            if (Application.isPlaying)
+                Destroy(result);
+            else
+                DestroyImmediate(result);
         }
 
         generatedObjects.Clear();
