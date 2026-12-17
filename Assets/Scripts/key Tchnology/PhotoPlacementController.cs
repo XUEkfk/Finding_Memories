@@ -321,7 +321,7 @@ public class PhotoPlacementController : MonoBehaviour
     }
 
     /// <summary>
-    /// 結束對焦並清除目前的 Ray 命中資料。
+    /// 結束對焦並清除目前的有效目標資料。
     /// MouseController 不會被停用，鏡頭 Look 全程保持啟用。
     /// </summary>
     private void EndPlacement()
@@ -329,7 +329,6 @@ public class PhotoPlacementController : MonoBehaviour
         activePhoto = null;
         cameraTransform = null;
         currentAnchor = null;
-        currentHitPoint = Vector3.zero;
         hasValidTarget = false;
 
         state = PlacementState.Idle;
