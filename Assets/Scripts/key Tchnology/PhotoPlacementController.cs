@@ -32,7 +32,6 @@ public class PhotoPlacementController : MonoBehaviour
     private Transform activePhoto;
 
     private PhotoPlacementAnchor currentAnchor;
-    private Vector3 currentHitPoint;
     private bool hasValidTarget;
 
     public event Action<Transform> PlacementConfirmed;
@@ -111,7 +110,6 @@ public class PhotoPlacementController : MonoBehaviour
         cameraTransform = cameraReference;
 
         currentAnchor = null;
-        currentHitPoint = Vector3.zero;
         hasValidTarget = false;
 
         state = PlacementState.Placing;
@@ -194,7 +192,6 @@ public class PhotoPlacementController : MonoBehaviour
             if (anchor != null)
             {
                 currentAnchor = anchor;
-                currentHitPoint = hit.point;
                 hasValidTarget = true;
             }
         }
@@ -245,21 +242,6 @@ public class PhotoPlacementController : MonoBehaviour
             Debug.LogError("玩家持有狀態異常，無法生成。", this);
             return;
         }
-
-        // 取得玩家目前水平面向，排除相機上下俯仰。
-        Vector3 horizontalForward = cameraTransform.forward;
-        horizontalForward.y = 0f;
-
-        if (horizontalForward.sqrMagnitude < 0.001f)
-        {
-            Debug.LogWarning("無法取得有效的水平面向。", this);
-            return;
-        }
-
-        horizontalForward.Normalize();
-
-        Quaternion playerFacingRotation =
-            Quaternion.LookRotation(horizontalForward, Vector3.up);
 
         Transform confirmedPhoto = activePhoto;
 
