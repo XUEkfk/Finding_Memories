@@ -52,13 +52,6 @@ public static class MeshFrustumCutter
             return false;
         }
 
-        // * ClassifyMeshSide 需要讀取頂點；先擋下不可讀取的來源 Mesh，避免 Unity API 紅色錯誤。
-        if (!source.isReadable)
-        {
-            error = $"來源 Mesh「{source.name}」不可讀取，請檢查模型 Import Settings 的 Read/Write。";
-            return false;
-        }
-
         if (source.vertexCount == 0)
         {
             error = "來源 Mesh 沒有頂點。";
@@ -94,8 +87,25 @@ public static class MeshFrustumCutter
             }
         }
 
+        // 沿用舊版已驗證的順序：先複製來源 Mesh，再讀取 Runtime 複製品的頂點。
+        // 不以 FBX 原始 Import Settings 的 isReadable 作為提前拒絕條件。
         Mesh workingMesh = Object.Instantiate(source);
         workingMesh.name = source.name + "_FrustumCut_Working";
+
+        if (!workingMesh.isReadable)
+        {
+            error = $"複製後的 Runtime Mesh「{workingMesh.name}」仍不可讀取，無法執行頂點分類。";
+            DestroyMesh(workingMesh);
+            return false;
+        }
+
+        if (workingMesh.vertexCount == 0)
+        {
+            error = "複製後的 Runtime Mesh 沒有頂點。";
+            DestroyMesh(workingMesh);
+            return false;
+        }
+
         var outsideMeshes = new List<Mesh>();
 
         for (int i = 0; i < worldPlanes.Length; i++)
