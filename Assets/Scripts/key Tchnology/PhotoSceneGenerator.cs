@@ -2,359 +2,141 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 依照片指定的 Mapping，複製對應的完整 Geometry Package。
-/// 生成根物件不會成為照片的子物件。
+/// Phase B：接收 Phase A 產生的 Capture Camera 局部座標幾何，
+/// 將 Mesh 複製到玩家 B Camera 底下呈現。
+/// 不讀取照片 Mapping，也不使用預製 Geometry Package。
 /// </summary>
 public class PhotoSceneGenerator : MonoBehaviour
 {
-    [System.Serializable]
-    private class MappingPackageBinding
-    {
-        [Tooltip("照片物件上的 PhotoSceneMappingReference 所指定的 Mapping。")]
-        public PhotoSceneMapping mapping;
+    [Header("Phase A 幾何來源")]
+    [SerializeField] private PhotoFrustumSceneCutTest captureResults;
 
-        [Tooltip("此 Mapping 對應的場景 GeometryPackage 根物件。")]
-        public GameObject geometryPackage;
-    }
-
-    [Header("Mapping 與 Geometry Package 配對")]
-    [SerializeField] private MappingPackageBinding[] packageBindings;
-
-    [Header("測試用照片物件（需掛上 PhotoSceneMappingReference）")]
-    [SerializeField] private Transform testPhotoTransform;
-
-    private readonly HashSet<int> generatedPhotoIds = new HashSet<int>();
     private readonly List<GameObject> generatedRoots = new List<GameObject>();
 
-    [ContextMenu("測試 / Generate Photo Scene")]
-    private void TestGenerate()
+    /// <summary>
+    /// 將目前 Phase A 的切割結果複製到指定的 B Camera。
+    /// 複製 Mesh 會建立獨立實例，避免 Phase A 清理輸出時破壞 B Camera 的呈現。
+    /// </summary>
+    public bool TryGenerate(Transform destinationCamera)
     {
         if (!Application.isPlaying)
         {
-            Debug.LogWarning("請先進入 Play Mode 再執行測試。", this);
-            return;
-        }
-
-        if (testPhotoTransform == null)
-        {
-            Debug.LogError("尚未指定測試照片物件。", this);
-            return;
-        }
-
-        if (TryGenerate(testPhotoTransform))
-            Debug.Log("測試物件生成成功！", this);
-    }
-
-    [ContextMenu("測試 / Generate And Consume Photo")]
-    private void TestGenerateAndConsumePhoto()
-    {
-        if (!Application.isPlaying)
-        {
-            Debug.LogWarning("請先進入 Play Mode 再執行測試。", this);
-            return;
-        }
-
-        if (testPhotoTransform == null)
-        {
-            Debug.LogError("尚未指定測試照片物件。", this);
-            return;
-        }
-
-        TryGenerateAndConsumePhoto(testPhotoTransform);
-    }
-
-    /// <summary>
-    /// 不套用相機透視倍率，直接使用照片物件指定的 Mapping。
-    /// </summary>
-    public bool TryGenerate(Transform confirmedPhotoTransform)
-    {
-        if (confirmedPhotoTransform == null)
-        {
-            Debug.LogError("沒有提供確認後的照片 Transform。", this);
+            Debug.LogWarning("B Camera 幾何複製需要在 Play Mode 執行。", this);
             return false;
         }
 
-        PhotoSceneMappingReference mappingReference =
-            confirmedPhotoTransform.GetComponent<PhotoSceneMappingReference>();
-
-        if (mappingReference == null ||
-            !mappingReference.TryGetMapping(out PhotoSceneMapping selectedMapping))
+        if (destinationCamera == null)
         {
-            Debug.LogError(
-                "PhotoSceneGenerator：照片物件缺少有效的 PhotoSceneMappingReference。",
-                this
-            );
+            Debug.LogError("PhotoSceneGenerator：沒有指定 B Camera。", this);
             return false;
         }
 
-        return TryGenerateInternal(
-            confirmedPhotoTransform.position,
-            confirmedPhotoTransform.rotation,
-            null,
-            null,
-            selectedMapping,
-            confirmedPhotoTransform
-        );
-    }
+        if (captureResults == null)
+            captureResults = FindFirstObjectByType<PhotoFrustumSceneCutTest>();
 
-    /// <summary>
-    /// 舊版位置介面：只有配對清單恰好只有一筆時，才可安全判定使用哪個 Package。
-    /// 多筆配對時必須從照片物件取得 Mapping，避免生成錯誤場景。
-    /// </summary>
-    public bool TryGenerate(Vector3 spawnPosition, Quaternion spawnRotation)
-    {
-        if (packageBindings == null || packageBindings.Length != 1 ||
-            packageBindings[0] == null || packageBindings[0].mapping == null)
+        if (captureResults == null)
         {
-            Debug.LogError(
-                "PhotoSceneGenerator：目前有多筆或無效的 Mapping 配對，請改用帶有 PhotoSceneMappingReference 的照片物件生成。",
-                this
-            );
+            Debug.LogError("PhotoSceneGenerator：找不到 PhotoFrustumSceneCutTest 幾何來源。", this);
             return false;
         }
 
-        return TryGenerateInternal(
-            spawnPosition,
-            spawnRotation,
-            null,
-            null,
-            packageBindings[0].mapping,
-            null
-        );
-    }
-
-    /// <summary>
-    /// 正式生成介面：使用照片指定的 Mapping，並保留相機與照片深度檢查。
-    /// Geometry Package 是完整場景，因此不再對各子物件個別套用透視縮放。
-    /// </summary>
-    public bool TryGenerate(
-        Vector3 spawnPosition,
-        Quaternion spawnRotation,
-        Transform cameraReference,
-        Transform photoReference)
-    {
-        if (cameraReference == null || photoReference == null)
+        IReadOnlyList<GameObject> sourceResults = captureResults.GeneratedResults;
+        if (sourceResults == null || sourceResults.Count == 0)
         {
-            Debug.LogError(
-                "PhotoSceneGenerator：玩家相機或對焦照片不存在，無法確認生成透視位置。",
-                this
-            );
+            Debug.LogError("PhotoSceneGenerator：目前沒有可複製的 Capture Camera 切割結果。", this);
             return false;
         }
 
-        PhotoSceneMappingReference mappingReference =
-            photoReference.GetComponent<PhotoSceneMappingReference>();
-
-        if (mappingReference == null ||
-            !mappingReference.TryGetMapping(out PhotoSceneMapping selectedMapping))
+        // 先完整驗證來源，避免只複製一部分就留下不完整結果。
+        for (int i = 0; i < sourceResults.Count; i++)
         {
-            Debug.LogError(
-                "PhotoSceneGenerator：對焦照片缺少有效的 PhotoSceneMappingReference。",
-                this
-            );
-            return false;
-        }
-
-        return TryGenerateInternal(
-            spawnPosition,
-            spawnRotation,
-            cameraReference,
-            photoReference,
-            selectedMapping,
-            photoReference
-        );
-    }
-
-    private bool TryGenerateInternal(
-        Vector3 spawnPosition,
-        Quaternion spawnRotation,
-        Transform cameraReference,
-        Transform photoReference,
-        PhotoSceneMapping selectedMapping,
-        Transform sourcePhoto)
-    {
-        if (selectedMapping == null)
-        {
-            Debug.LogError("PhotoSceneGenerator：沒有指定 PhotoSceneMapping。", this);
-            return false;
-        }
-
-        if (!selectedMapping.TryValidate(out string validationError))
-        {
-            Debug.LogError($"PhotoSceneGenerator：{validationError}", this);
-            return false;
-        }
-
-        if (!TryFindPackage(selectedMapping, out GameObject sourcePackage))
-            return false;
-
-        if (sourcePhoto != null && generatedPhotoIds.Contains(sourcePhoto.GetInstanceID()))
-        {
-            Debug.LogWarning("PhotoSceneGenerator：這張照片已經生成過場景。", sourcePhoto);
-            return false;
-        }
-
-        if (cameraReference != null && photoReference != null)
-        {
-            float photoDepth = Vector3.Dot(
-                photoReference.position - cameraReference.position,
-                cameraReference.forward
-            );
-
-            if (photoDepth <= 0.001f)
+            GameObject source = sourceResults[i];
+            if (source == null ||
+                source.GetComponent<MeshFilter>() == null ||
+                source.GetComponent<MeshRenderer>() == null ||
+                source.GetComponent<MeshFilter>().sharedMesh == null)
             {
-                Debug.LogError(
-                    "PhotoSceneGenerator：照片位於相機後方或深度過近，無法生成。",
-                    this
-                );
+                Debug.LogError($"PhotoSceneGenerator：第 {i + 1} 個來源結果缺少有效 MeshFilter／MeshRenderer。", this);
                 return false;
             }
         }
 
-        GameObject newRoot = new GameObject("Generated Photo Scene");
-        newRoot.transform.SetPositionAndRotation(spawnPosition, spawnRotation);
-        newRoot.transform.localScale = Vector3.one;
+        GameObject generatedRoot = new GameObject("Photo_Geometry_BCamera");
+        generatedRoot.transform.SetParent(destinationCamera, false);
+        generatedRoot.transform.localPosition = Vector3.zero;
+        generatedRoot.transform.localRotation = Quaternion.identity;
+        generatedRoot.transform.localScale = Vector3.one;
 
         try
         {
-            // false 代表保留 Package 根物件原本的 Local Transform。
-            // Package 內所有子物件的相對位置、旋轉與縮放都會一併保留。
-            GameObject packageClone = Instantiate(
-                sourcePackage,
-                newRoot.transform,
-                false
-            );
+            for (int i = 0; i < sourceResults.Count; i++)
+            {
+                GameObject source = sourceResults[i];
+                MeshFilter sourceFilter = source.GetComponent<MeshFilter>();
+                MeshRenderer sourceRenderer = source.GetComponent<MeshRenderer>();
 
-            packageClone.name = sourcePackage.name + "_Generated";
+                GameObject copy = new GameObject(source.name + "_BCameraCopy");
+                copy.layer = source.layer;
+                copy.transform.SetParent(generatedRoot.transform, false);
+                copy.transform.localPosition = source.transform.localPosition;
+                copy.transform.localRotation = source.transform.localRotation;
+                copy.transform.localScale = source.transform.localScale;
 
-            // 只移除副本上的 B2 測試元件，不影響來源 Package。
-            RemoveSequentialCutTestComponents(packageClone);
+                MeshFilter copyFilter = copy.AddComponent<MeshFilter>();
+                Mesh copiedMesh = Instantiate(sourceFilter.sharedMesh);
+                copiedMesh.name = sourceFilter.sharedMesh.name + "_BCameraCopy";
+                copyFilter.sharedMesh = copiedMesh;
 
-            generatedRoots.Add(newRoot);
+                MeshRenderer copyRenderer = copy.AddComponent<MeshRenderer>();
+                copyRenderer.sharedMaterials = sourceRenderer.sharedMaterials;
+                copyRenderer.shadowCastingMode = sourceRenderer.shadowCastingMode;
+                copyRenderer.receiveShadows = sourceRenderer.receiveShadows;
+                copyRenderer.lightProbeUsage = sourceRenderer.lightProbeUsage;
+                copyRenderer.reflectionProbeUsage = sourceRenderer.reflectionProbeUsage;
+                copyRenderer.sortingLayerID = sourceRenderer.sortingLayerID;
+                copyRenderer.sortingOrder = sourceRenderer.sortingOrder;
+                copyRenderer.renderingLayerMask = sourceRenderer.renderingLayerMask;
+            }
 
-            if (sourcePhoto != null)
-                generatedPhotoIds.Add(sourcePhoto.GetInstanceID());
-
+            generatedRoots.Add(generatedRoot);
             Debug.Log(
-                $"PhotoSceneGenerator：成功生成 Package「{sourcePackage.name}」，使用 Mapping「{selectedMapping.name}」。",
-                this
-            );
-
+                $"PhotoSceneGenerator：已將 {sourceResults.Count} 個相機空間幾何複製至 B Camera「{destinationCamera.name}」。",
+                this);
             return true;
         }
         catch (System.Exception exception)
         {
-            if (Application.isPlaying)
-                Destroy(newRoot);
-            else
-                DestroyImmediate(newRoot);
-
+            DestroyGeneratedRoot(generatedRoot);
+            Debug.LogError("PhotoSceneGenerator：複製 B Camera 幾何時發生例外，已清除本次半成品。", this);
             Debug.LogException(exception, this);
             return false;
         }
     }
 
-    private bool TryFindPackage(
-        PhotoSceneMapping selectedMapping,
-        out GameObject sourcePackage)
-    {
-        sourcePackage = null;
-
-        if (packageBindings == null || packageBindings.Length == 0)
-        {
-            Debug.LogError("PhotoSceneGenerator：尚未設定 Mapping 與 Geometry Package 配對清單。", this);
-            return false;
-        }
-
-        int matchCount = 0;
-
-        for (int i = 0; i < packageBindings.Length; i++)
-        {
-            MappingPackageBinding binding = packageBindings[i];
-
-            if (binding == null || binding.mapping == null)
-            {
-                Debug.LogError($"PhotoSceneGenerator：第 {i + 1} 筆配對缺少 Mapping。", this);
-                return false;
-            }
-
-            if (binding.geometryPackage == null)
-            {
-                Debug.LogError($"PhotoSceneGenerator：第 {i + 1} 筆配對缺少 Geometry Package。", this);
-                return false;
-            }
-
-            if (binding.mapping == selectedMapping)
-            {
-                matchCount++;
-                sourcePackage = binding.geometryPackage;
-            }
-        }
-
-        if (matchCount == 0)
-        {
-            Debug.LogError(
-                $"PhotoSceneGenerator：配對清單中找不到 Mapping「{selectedMapping.name}」對應的 Geometry Package。",
-                this
-            );
-            return false;
-        }
-
-        if (matchCount > 1)
-        {
-            sourcePackage = null;
-            Debug.LogError(
-                $"PhotoSceneGenerator：Mapping「{selectedMapping.name}」被重複配對，請保留唯一一筆。",
-                this
-            );
-            return false;
-        }
-
-        return true;
-    }
-
-    private static void RemoveSequentialCutTestComponents(GameObject packageClone)
-    {
-        PhotoFrustumSequentialCutTest[] testComponents =
-            packageClone.GetComponentsInChildren<PhotoFrustumSequentialCutTest>(true);
-
-        for (int i = 0; i < testComponents.Length; i++)
-        {
-            if (testComponents[i] == null)
-                continue;
-
-            if (Application.isPlaying)
-                Destroy(testComponents[i]);
-            else
-                DestroyImmediate(testComponents[i]);
-        }
-    }
-
     /// <summary>
-    /// 測試用：生成成功後刪除照片。
+    /// 清除所有 B Camera 複製結果，不影響 Capture Camera 的來源切割結果。
     /// </summary>
-    public bool TryGenerateAndConsumePhoto(Transform photoTransform)
+    [ContextMenu("Phase B / Clear B Camera Copies")]
+    public void ClearGeneratedResults()
     {
-        if (!Application.isPlaying)
+        for (int i = generatedRoots.Count - 1; i >= 0; i--)
+            DestroyGeneratedRoot(generatedRoots[i]);
+
+        generatedRoots.Clear();
+    }
+
+    private void DestroyGeneratedRoot(GameObject root)
+    {
+        if (root == null)
+            return;
+
+        MeshFilter[] filters = root.GetComponentsInChildren<MeshFilter>(true);
+        for (int i = 0; i < filters.Length; i++)
         {
-            Debug.LogWarning("TryGenerateAndConsumePhoto 只能在 Play Mode 執行。", this);
-            return false;
+            if (filters[i] != null && filters[i].sharedMesh != null)
+                Destroy(filters[i].sharedMesh);
         }
 
-        if (photoTransform == null)
-        {
-            Debug.LogError("照片不存在，無法生成場景。", this);
-            return false;
-        }
-
-        GameObject photoObject = photoTransform.gameObject;
-
-        if (!TryGenerate(photoTransform))
-            return false;
-
-        Destroy(photoObject);
-
-        Debug.Log("照片生成成功，照片已進入刪除流程。", this);
-        return true;
+        Destroy(root);
     }
 }
