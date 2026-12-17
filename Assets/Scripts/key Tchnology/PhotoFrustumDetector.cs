@@ -50,6 +50,7 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Plane bottomBoundaryPlane;
 
     private bool isDetecting;
+    private bool detectionSucceeded;
 
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
     public IReadOnlyCollection<GameObject> RightCandidates => detectedBySide[(int)BoundarySide.Right];
@@ -65,6 +66,7 @@ public class PhotoFrustumDetector : MonoBehaviour
     // * 提供 Phase A 使用的 Capture Camera，供幾何座標轉換使用。
     public Camera CaptureCamera => captureCamera;
     public bool IsDetecting => isDetecting;
+    public bool DetectionSucceeded => detectionSucceeded;
 
     private void Awake()
     {
@@ -97,6 +99,7 @@ public class PhotoFrustumDetector : MonoBehaviour
             return;
         }
 
+        detectionSucceeded = false;
         isDetecting = true;
         StartCoroutine(DetectRoutine());
     }
@@ -120,6 +123,8 @@ public class PhotoFrustumDetector : MonoBehaviour
         yield return new WaitForFixedUpdate();
 
         SetVolumesEnabled(false);
+
+        detectionSucceeded = true;
 
         Debug.Log(
             $"Photo Frustum Detection 完成：Left {detectedBySide[0].Count}, " +
