@@ -276,7 +276,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         capturedCaptureCameraTransform = frustumDetector.CaptureCamera.transform;
-        capturedWorldToCameraMatrix = capturedCaptureCameraTransform.worldToLocalMatrix;
+        capturedWorldToCameraMatrix = frustumDetector.CaptureCameraWorldToLocalMatrix;
         capturedWorldPlanes = planes;
 
         return true;
