@@ -168,7 +168,10 @@ public class PhotoPlacementController : MonoBehaviour
         Transform confirmedPhoto = activePhoto;
 
         // #15：直接將 Capture Camera 的切割結果複製到玩家相機（B Camera）。
-        bool generated = sceneGenerator.TryGenerate(cameraTransform);
+        bool generated = sceneGenerator.TryGenerate(
+            cameraTransform,
+            playerInteraction.CaptureGeometrySource
+        );
 
         if (!generated)
         {
