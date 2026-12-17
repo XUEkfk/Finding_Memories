@@ -47,7 +47,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     }
 
     /// <summary>
-    /// B 相機進入對準模式時呼叫。若 A 相機偵測仍在執行，會等偵測完成後再切割。
+    /// 照片進入對準模式時呼叫。若 A 相機偵測仍在執行，會等偵測完成後再切割。
     /// 同一張照片只會啟動一次切割。
     /// </summary>
     public void CutDetectedCandidatesOnAim()
@@ -170,7 +170,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         detectionReady = true;
         Debug.Log(
-            $"A Capture Camera 偵測完成：已固定 {candidates.Count} 個候選物件、四個切割平面與相機座標基準，等待 B 相機對準。",
+            $"A Capture Camera 偵測完成：已固定 {candidates.Count} 個候選物件與四個切割平面，等待照片進入對準模式。",
             this);
 
         // 若玩家在偵測尚未完成時已進入對準模式，現在才執行切割。
