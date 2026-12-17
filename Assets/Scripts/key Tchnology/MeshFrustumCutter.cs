@@ -87,6 +87,12 @@ public static class MeshFrustumCutter
             }
         }
 
+        Debug.Log(
+            $"[Mesh Readability] " +
+            $"Source: {source.name}, " +
+            $"Source Readable: {source.isReadable}, " +
+            $"Instance ID: {source.GetInstanceID()}"
+        );
         // 沿用舊版已驗證的順序：先複製來源 Mesh，再讀取 Runtime 複製品的頂點。
         // 不以 FBX 原始 Import Settings 的 isReadable 作為提前拒絕條件。
         Mesh workingMesh = Object.Instantiate(source);
