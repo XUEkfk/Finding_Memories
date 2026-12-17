@@ -121,6 +121,12 @@ public class PhotoSceneGenerator : MonoBehaviour
         generatedRoots.Clear();
     }
 
+    private void OnDestroy()
+    {
+        // B Camera 複製物件不以 Generator 為 Parent，需由 Generator 主動釋放。
+        ClearGeneratedResults();
+    }
+
     private void DestroyGeneratedRoot(GameObject root)
     {
         if (root == null)
