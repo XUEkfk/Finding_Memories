@@ -234,8 +234,8 @@ public class PlayerInteraction : MonoBehaviour
 
         MoveHeldObjectTo(holdPosition);
 
-        // 只有帶有照片 Mapping 的物件才啟動場景幾何擷取。
-        if (target.GetComponent<PhotoSceneMappingReference>() != null)
+        // 可對焦互動的照片啟動 Capture Camera 偵測；不再依賴照片上的 Mapping 元件。
+        if (target.CanBeInteractedWith)
         {
             if (photoFrustumSceneCutTest == null)
                 photoFrustumSceneCutTest = FindFirstObjectByType<PhotoFrustumSceneCutTest>();
@@ -243,7 +243,7 @@ public class PlayerInteraction : MonoBehaviour
             if (photoFrustumSceneCutTest != null)
                 photoFrustumSceneCutTest.CaptureOnPhotoPickup();
             else
-                Debug.LogError("照片已拿取，但找不到 PhotoFrustumSceneCutTest。", this);
+                Debug.LogError("可對焦物件已拿取，但找不到 PhotoFrustumSceneCutTest。", this);
         }
 
         Debug.Log("拿取物件：" + target.ObjectName, this);
