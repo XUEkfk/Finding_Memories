@@ -14,12 +14,6 @@ public class PhotoFrustumDetector : MonoBehaviour
     [Header("相機來源（指定後優先使用 Camera 實際參數）")]
     [SerializeField] private Camera captureCamera;
 
-    [Header("舊版照片空間參考（未指定 Capture Camera 時使用）")]
-    [SerializeField] private Transform photoReference;
-
-    [Header("舊版照片幾何資料（未指定 Capture Camera 時使用）")]
-    [SerializeField] private PhotoSceneMapping photoGeometryData;
-
     [Header("偵測設定")]
     [SerializeField, Min(0.001f)] private float boundaryThickness = 0.05f;
     [SerializeField] private LayerMask detectableLayers = ~0;
@@ -72,9 +66,6 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private void Awake()
     {
-        if (photoReference == null)
-            photoReference = transform;
-
         triggerBody = GetComponent<Rigidbody>();
         if (triggerBody == null)
             triggerBody = gameObject.AddComponent<Rigidbody>();
@@ -170,29 +161,8 @@ public class PhotoFrustumDetector : MonoBehaviour
         }
         else
         {
-            if (photoReference == null)
-            {
-                Debug.LogError("PhotoFrustumDetector：未指定 Capture Camera，也缺少舊版 Photo Reference。", this);
-                return false;
-            }
-
-            if (photoGeometryData == null)
-            {
-                Debug.LogError("PhotoFrustumDetector：未指定 Capture Camera，也缺少舊版 PhotoSceneMapping。", this);
-                return false;
-            }
-
-            if (!photoGeometryData.TryValidate(out string validationError))
-            {
-                Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
-                return false;
-            }
-
-            frustumReference = photoReference;
-            verticalFieldOfView = photoGeometryData.VerticalFieldOfView;
-            aspectRatio = photoGeometryData.AspectRatio;
-            currentNearDistance = photoGeometryData.NearDistance;
-            currentFarDistance = photoGeometryData.FarDistance;
+            Debug.LogError("PhotoFrustumDetector：尚未指定 Capture Camera。", this);
+            return false;
         }
 
         if (boundaryThickness <= 0f)
@@ -495,8 +465,7 @@ public class PhotoFrustumDetector : MonoBehaviour
     private void OnDrawGizmosSelected()
     {
         // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
-        if ((captureCamera == null && (photoReference == null || photoGeometryData == null)) ||
-            !TryBuildGeometry())
+        if (captureCamera == null || !TryBuildGeometry())
             return;
 
         Gizmos.color = Color.cyan;
