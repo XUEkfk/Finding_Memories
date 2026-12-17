@@ -263,10 +263,15 @@ public class PhotoPlacementController : MonoBehaviour
 
         Transform confirmedPhoto = activePhoto;
 
-        // 使用 Ray 命中點生成，不移動照片。
-        bool generated = sceneGenerator.TryGenerate(
-            currentHitPoint,
-            playerFacingRotation,
+        // * #13 → #15：將 Capture Camera 座標系的 Inside 結果複製到玩家 B Camera。
+        if (sceneCutTest == null)
+        {
+            Debug.LogError("找不到 PhotoFrustumSceneCutTest，無法取得切割結果。", this);
+            return;
+        }
+
+        bool generated = sceneGenerator.TryGenerateCutResults(
+            sceneCutTest.GeneratedInsideObjects,
             cameraTransform,
             confirmedPhoto
         );
