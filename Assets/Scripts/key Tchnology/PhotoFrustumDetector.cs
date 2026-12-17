@@ -64,6 +64,12 @@ public class PhotoFrustumDetector : MonoBehaviour
     public bool IsDetecting => isDetecting;
     public bool DetectionSucceeded => detectionSucceeded;
 
+    private void OnDestroy()
+    {
+        // Trigger Mesh 是執行時建立的資源，Detector 銷毀時一併釋放。
+        RemoveOldVolumes();
+    }
+
     private void Awake()
     {
         triggerBody = GetComponent<Rigidbody>();
@@ -418,9 +424,17 @@ public class PhotoFrustumDetector : MonoBehaviour
 
             MeshCollider meshCollider = volume.GetComponent<MeshCollider>();
             if (meshCollider != null && meshCollider.sharedMesh != null)
-                Destroy(meshCollider.sharedMesh);
+            {
+                if (Application.isPlaying)
+                    Destroy(meshCollider.sharedMesh);
+                else
+                    DestroyImmediate(meshCollider.sharedMesh);
+            }
 
-            Destroy(volume);
+            if (Application.isPlaying)
+                Destroy(volume);
+            else
+                DestroyImmediate(volume);
         }
         volumeObjects.Clear();
     }
