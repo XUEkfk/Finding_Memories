@@ -201,6 +201,21 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return;
         }
 
+        // 切割前再次驗證相機仍處於建立偵測平面時的座標基準。
+        // 若相機已移動，禁止將舊座標的 Mesh 掛到新的 Camera Transform。
+        if (!MatricesApproximatelyEqual(
+            capturedCaptureCameraTransform.worldToLocalMatrix,
+            capturedWorldToCameraMatrix))
+        {
+            cutRequested = false;
+            detectionReady = false;
+            Debug.LogError(
+                "Scene Cut 取消：Capture Camera 在偵測快照建立後已移動或旋轉。" +
+                "為避免所有模型錯誤集中到相機附近，請重新執行照片擷取。",
+                this);
+            return;
+        }
+
         if (generatedObjects.Count > 0)
         {
             cutRequested = false;
@@ -312,8 +327,26 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             }
         }
 
-        capturedCaptureCameraTransform = frustumDetector.CaptureCamera.transform;
-        capturedWorldToCameraMatrix = frustumDetector.CaptureCameraWorldToLocalMatrix;
+        Transform captureCameraTransform = frustumDetector.CaptureCamera.transform;
+        Matrix4x4 detectedWorldToCameraMatrix =
+            frustumDetector.CaptureCameraWorldToLocalMatrix;
+
+        // Trigger 收集期間若 Capture Camera 移動，候選平面與相機座標基準就不再一致。
+        // 必須拒絕這次快照，不能把舊平面轉出的頂點掛到新位置的 Camera。
+        if (!MatricesApproximatelyEqual(
+            captureCameraTransform.worldToLocalMatrix,
+            detectedWorldToCameraMatrix))
+        {
+            Debug.LogError(
+                "照片擷取失敗：Capture Camera 在建立偵測體積後發生位移或旋轉，" +
+                "本次候選平面與相機座標基準不一致。請固定 Capture Camera 後重新偵測。",
+                this);
+            candidates.Clear();
+            return false;
+        }
+
+        capturedCaptureCameraTransform = captureCameraTransform;
+        capturedWorldToCameraMatrix = detectedWorldToCameraMatrix;
         capturedWorldPlanes = planes;
 
         return true;
