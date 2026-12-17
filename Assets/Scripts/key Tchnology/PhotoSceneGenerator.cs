@@ -295,6 +295,27 @@ public class PhotoSceneGenerator : MonoBehaviour
         }
     }
 
+    [ContextMenu("測試 / Clear Generated Scenes")]
+    public void ClearGeneratedScenes()
+    {
+        for (int i = generatedRoots.Count - 1; i >= 0; i--)
+        {
+            if (generatedRoots[i] != null)
+                Destroy(generatedRoots[i]);
+        }
+        generatedRoots.Clear();
+
+        for (int i = generatedMeshes.Count - 1; i >= 0; i--)
+        {
+            if (generatedMeshes[i] != null)
+                Destroy(generatedMeshes[i]);
+        }
+        generatedMeshes.Clear();
+
+        generatedPhotoIds.Clear();
+        Debug.Log("PhotoSceneGenerator：已清除生成結果。", this);
+    }
+
     private bool TryGenerateInternal(
         Vector3 spawnPosition,
         Quaternion spawnRotation,
