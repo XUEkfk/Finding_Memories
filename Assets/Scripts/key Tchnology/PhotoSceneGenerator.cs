@@ -133,10 +133,18 @@ public class PhotoSceneGenerator : MonoBehaviour
         MeshFilter[] filters = root.GetComponentsInChildren<MeshFilter>(true);
         for (int i = 0; i < filters.Length; i++)
         {
-            if (filters[i] != null && filters[i].sharedMesh != null)
+            if (filters[i] == null || filters[i].sharedMesh == null)
+                continue;
+
+            if (Application.isPlaying)
                 Destroy(filters[i].sharedMesh);
+            else
+                DestroyImmediate(filters[i].sharedMesh);
         }
 
-        Destroy(root);
+        if (Application.isPlaying)
+            Destroy(root);
+        else
+            DestroyImmediate(root);
     }
 }
