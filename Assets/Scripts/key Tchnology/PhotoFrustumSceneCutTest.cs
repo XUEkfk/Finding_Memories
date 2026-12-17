@@ -3,9 +3,8 @@ using UnityEngine;
 
 /// <summary>
 /// Scene-level B2 integration test.
-/// Collects candidates from PhotoFrustumDetector, removes duplicates,
-/// then applies the four frustum planes to each candidate Mesh.
-/// Original scene objects are never hidden or deleted.
+/// Collects and deduplicates candidates, then delegates geometry cutting
+/// to MeshFrustumCutter. Original scene objects are never hidden or deleted.
 /// </summary>
 [DisallowMultipleComponent]
 public class PhotoFrustumSceneCutTest : MonoBehaviour
@@ -19,11 +18,6 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
     private readonly HashSet<GameObject> candidates = new HashSet<GameObject>();
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
 
-    private static readonly string[] PlaneNames =
-    {
-        "Left", "Right", "Top", "Bottom"
-    };
-
     [ContextMenu("B2 / Cut All Detected Scene Candidates")]
     public void CutAllDetectedCandidates()
     {
@@ -34,11 +28,18 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         if (frustumDetector == null)
-            frustumDetector = GetComponent<PhotoFrustumDetector>();
+            frustumDetector = FindFirstObjectByType<PhotoFrustumDetector>();
 
         if (frustumDetector == null)
         {
             Debug.LogError("Scene Cut 失敗：找不到 PhotoFrustumDetector。", this);
+            return;
+        }
+
+        // * 相機座標轉換需要明確的 Capture Camera。
+        if (frustumDetector.CaptureCamera == null)
+        {
+            Debug.LogError("Scene Cut 失敗：PhotoFrustumDetector 尚未指定 Capture Camera。", this);
             return;
         }
 
@@ -92,8 +93,8 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 continue;
             }
 
-            if (TryCutCandidate(candidate, sourceFilter, sourceRenderer, worldPlanes,
-                out int candidateInsideCount, out int candidateOutsideCount))
+            if (TryCutCandidate(candidate, sourceFilter, sourceRenderer,
+                worldPlanes, out int candidateInsideCount, out int candidateOutsideCount))
             {
                 successCount++;
                 insideCount += candidateInsideCount;
@@ -143,58 +144,47 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         insideCount = 0;
         outsideCount = 0;
 
-        Mesh currentInside = Instantiate(sourceFilter.sharedMesh);
-        currentInside.name = sourceFilter.sharedMesh.name + "_SceneCut_Working";
-
-        var outsideMeshes = new List<Mesh>();
-
-        for (int i = 0; i < worldPlanes.Length; i++)
+        if (!MeshFrustumCutter.TryCut(
+            sourceFilter.sharedMesh,
+            source.transform,
+            worldPlanes,
+            MeshCutRetainSide.Both,
+            out MeshFrustumCutResult cutResult,
+            out string error))
         {
-            Plane localPlane = TransformPlaneToLocal(worldPlanes[i], source.transform);
-            int side = ClassifyMeshSide(currentInside, localPlane);
-
-            if (side == 0)
-            {
-                if (!MeshPlaneCutter.TryCut(
-                    currentInside,
-                    localPlane,
-                    out Mesh positiveMesh,
-                    out Mesh negativeMesh,
-                    out string error))
-                {
-                    DestroyTemporaryMeshes(outsideMeshes);
-                    if (currentInside != null)
-                        Destroy(currentInside);
-
-                    Debug.LogError(
-                        $"Scene Cut：{source.name} 在 {PlaneNames[i]} 平面切割失敗：{error}",
-                        source);
-                    return false;
-                }
-
-                outsideMeshes.Add(negativeMesh);
-                Destroy(currentInside);
-                currentInside = positiveMesh;
-            }
-            else if (side < 0)
-            {
-                // Entire mesh is outside the current frustum half-space.
-                outsideMeshes.Add(currentInside);
-                currentInside = null;
-                break;
-            }
-            // side > 0: the whole mesh remains inside this half-space.
+            Debug.LogError($"Scene Cut：{source.name} 切割失敗：{error}", source);
+            return false;
         }
 
-        if (currentInside != null)
+        if (cutResult.InsideMesh != null)
         {
-            CreateResult(source, "Inside_Final", currentInside, sourceRenderer);
+            // * 將 Inside Mesh 頂點轉換到 Capture Camera 局部座標。
+            if (!TryConvertMeshToCameraSpace(
+                cutResult.InsideMesh,
+                source.transform,
+                frustumDetector.CaptureCamera.transform,
+                out string conversionError))
+            {
+                Destroy(cutResult.InsideMesh);
+                Debug.LogError($"Scene Cut：{source.name} 相機座標轉換失敗：{conversionError}", source);
+                return false;
+            }
+
+            // * 預覽物件直接掛在 Capture Camera 下，Transform 使用 Identity。
+            CreateResult(
+                source,
+                "Inside_CameraSpace",
+                cutResult.InsideMesh,
+                sourceRenderer,
+                frustumDetector.CaptureCamera.transform,
+                true);
+
             insideCount = 1;
         }
 
-        for (int i = 0; i < outsideMeshes.Count; i++)
+        for (int i = 0; i < cutResult.OutsideMeshes.Count; i++)
         {
-            CreateResult(source, $"Outside_{i + 1}", outsideMeshes[i], sourceRenderer);
+            CreateResult(source, "Outside_" + (i + 1), cutResult.OutsideMeshes[i], sourceRenderer);
             outsideCount++;
         }
 
@@ -205,65 +195,34 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Returns 1 when all vertices are on the positive side,
-    /// -1 when all are on the negative side, and 0 when the plane crosses the mesh.
-    /// </summary>
-    private static int ClassifyMeshSide(Mesh mesh, Plane plane)
-    {
-        bool hasPositive = false;
-        bool hasNegative = false;
-        Vector3[] vertices = mesh.vertices;
-
-        for (int i = 0; i < vertices.Length; i++)
-        {
-            float distance = plane.GetDistanceToPoint(vertices[i]);
-
-            if (distance > 0.00001f)
-                hasPositive = true;
-            else if (distance < -0.00001f)
-                hasNegative = true;
-
-            if (hasPositive && hasNegative)
-                return 0;
-        }
-
-        if (hasNegative && !hasPositive)
-            return -1;
-
-        return 1;
-    }
-
-    /// <summary>
-    /// Converts a world-space plane to the target mesh's local space.
-    /// The transpose of localToWorldMatrix is required for the plane normal,
-    /// including when the target has non-uniform scale.
-    /// </summary>
-    private static Plane TransformPlaneToLocal(Plane worldPlane, Transform target)
-    {
-        Vector3 worldPoint = -worldPlane.distance * worldPlane.normal;
-        Vector3 localPoint = target.InverseTransformPoint(worldPoint);
-
-        Matrix4x4 normalMatrix = target.localToWorldMatrix.transpose;
-        Vector3 localNormal = normalMatrix.MultiplyVector(worldPlane.normal).normalized;
-
-        return new Plane(localNormal, localPoint);
-    }
-
     private void CreateResult(
         GameObject source,
         string suffix,
         Mesh mesh,
-        MeshRenderer sourceRenderer)
+        MeshRenderer sourceRenderer,
+        Transform resultParent = null,
+        bool useIdentityTransform = false)
     {
         if (mesh == null)
             return;
 
         GameObject result = new GameObject(source.name + "_SceneCut_" + suffix);
-        result.transform.SetParent(source.transform.parent, false);
-        result.transform.localPosition = source.transform.localPosition;
-        result.transform.localRotation = source.transform.localRotation;
-        result.transform.localScale = source.transform.localScale;
+        result.transform.SetParent(
+            resultParent != null ? resultParent : source.transform.parent,
+            false);
+
+        if (useIdentityTransform)
+        {
+            result.transform.localPosition = Vector3.zero;
+            result.transform.localRotation = Quaternion.identity;
+            result.transform.localScale = Vector3.one;
+        }
+        else
+        {
+            result.transform.localPosition = source.transform.localPosition;
+            result.transform.localRotation = source.transform.localRotation;
+            result.transform.localScale = source.transform.localScale;
+        }
 
         MeshFilter filter = result.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
@@ -293,6 +252,81 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         generatedObjects.Add(result);
     }
 
+    // * 將來源 Mesh 局部座標轉換成 Capture Camera 局部座標。
+    private bool TryConvertMeshToCameraSpace(
+        Mesh mesh,
+        Transform sourceTransform,
+        Transform captureCameraTransform,
+        out string error)
+    {
+        Debug.Log(
+            $"[Mesh Debug] " +
+            $"Name={mesh.name}, " +
+            $"InstanceID={mesh.GetInstanceID()}, " +
+            $"IsReadable={mesh.isReadable}, " +
+            $"IsPlaying={Application.isPlaying}, " +
+            $"Frame={Time.frameCount}"
+        );
+        error = null;
+        
+
+        if (mesh == null || sourceTransform == null || captureCameraTransform == null)
+        {
+            error = "Mesh、來源 Transform 或 Capture Camera Transform 為空。";
+            return false;
+        }
+
+        Matrix4x4 sourceToCamera =
+            captureCameraTransform.worldToLocalMatrix *
+            sourceTransform.localToWorldMatrix;
+
+        float determinant = sourceToCamera.determinant;
+        if (Mathf.Abs(determinant) < 0.00000001f)
+        {
+            error = "來源到相機的轉換矩陣不可逆，請檢查物件是否有 0 縮放。";
+            return false;
+        }
+
+        Vector3[] vertices = mesh.vertices;
+        for (int i = 0; i < vertices.Length; i++)
+            vertices[i] = sourceToCamera.MultiplyPoint3x4(vertices[i]);
+
+        mesh.vertices = vertices;
+
+        // 法線需使用逆轉置矩陣，避免非等比縮放造成方向錯誤。
+        Vector3[] normals = mesh.normals;
+        if (normals != null && normals.Length == vertices.Length)
+        {
+            Matrix4x4 normalMatrix = sourceToCamera.inverse.transpose;
+
+            for (int i = 0; i < normals.Length; i++)
+                normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
+
+            mesh.normals = normals;
+        }
+
+        // 若轉換包含鏡射，反轉三角形繞序以維持正面方向。
+        if (determinant < 0f)
+        {
+            for (int subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+            {
+                int[] triangles = mesh.GetTriangles(subMesh);
+                for (int i = 0; i + 2 < triangles.Length; i += 3)
+                {
+                    int temp = triangles[i + 1];
+                    triangles[i + 1] = triangles[i + 2];
+                    triangles[i + 2] = temp;
+                }
+
+                mesh.SetTriangles(triangles, subMesh);
+            }
+        }
+        
+
+        mesh.RecalculateBounds();
+        return true;
+    }
+
     [ContextMenu("B2 / Clear Scene Cut Results")]
     public void ClearGeneratedResults()
     {
@@ -311,14 +345,5 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
         generatedObjects.Clear();
         Debug.Log("Scene Cut 測試輸出已清除；原始場景物件未受影響。", this);
-    }
-
-    private static void DestroyTemporaryMeshes(List<Mesh> meshes)
-    {
-        for (int i = 0; i < meshes.Count; i++)
-        {
-            if (meshes[i] != null)
-                Destroy(meshes[i]);
-        }
     }
 }

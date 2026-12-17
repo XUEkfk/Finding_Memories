@@ -20,7 +20,12 @@ public class PhotoPlacementController : MonoBehaviour
     [Header("生成器")]
     [SerializeField] private PhotoSceneGenerator sceneGenerator;
 
+    [Header("照片偵測與切割")]
+    [SerializeField] private PhotoFrustumDetector frustumDetector;
+    [SerializeField] private PhotoFrustumSceneCutTest sceneCutTest;
+
     private PlacementState state = PlacementState.Idle;
+    private bool cutRequested;
 
     private PlayerInteraction playerInteraction;
     private Transform cameraTransform;
@@ -41,9 +46,39 @@ public class PhotoPlacementController : MonoBehaviour
 
         // Inspector 未指定時，自動尋找場景中的 Generator。
         if (sceneGenerator == null)
-        {
             sceneGenerator = FindFirstObjectByType<PhotoSceneGenerator>();
+
+        // * 偵測器與切割器未在 Inspector 指定時，嘗試從場景取得。
+        if (frustumDetector == null)
+            frustumDetector = FindFirstObjectByType<PhotoFrustumDetector>();
+
+        if (sceneCutTest == null)
+            sceneCutTest = FindFirstObjectByType<PhotoFrustumSceneCutTest>();
+
+        if (frustumDetector != null)
+            frustumDetector.DetectionCompleted += HandleDetectionCompleted;
+    }
+
+    private void OnDestroy()
+    {
+        if (frustumDetector != null)
+            frustumDetector.DetectionCompleted -= HandleDetectionCompleted;
+    }
+
+    /// <summary>
+    /// 玩家拿起可對焦照片時呼叫：只啟動偵測，不執行切割。
+    /// </summary>
+    public void NotifyPhotoPickedUp()
+    {
+        cutRequested = false;
+
+        if (frustumDetector == null)
+        {
+            Debug.LogError("照片偵測未啟動：找不到 PhotoFrustumDetector。", this);
+            return;
         }
+
+        frustumDetector.RunDetection();
     }
 
     private void Update()
@@ -81,8 +116,51 @@ public class PhotoPlacementController : MonoBehaviour
 
         state = PlacementState.Placing;
 
+        // * 進入對焦模式才要求切割；若偵測尚未完成，等完成事件再執行。
+        RequestCutForAimMode();
+
         Debug.Log("進入照片對焦模式，可以轉動鏡頭尋找生成區域。", this);
         return true;
+    }
+
+    private void RequestCutForAimMode()
+    {
+        if (frustumDetector == null || sceneCutTest == null)
+        {
+            Debug.LogError("照片對焦切割未啟動：找不到 PhotoFrustumDetector 或 PhotoFrustumSceneCutTest。", this);
+            return;
+        }
+
+        if (frustumDetector.HasDetectionResult)
+        {
+            sceneCutTest.CutAllDetectedCandidates();
+            return;
+        }
+
+        if (frustumDetector.IsDetecting)
+        {
+            cutRequested = true;
+            return;
+        }
+
+        Debug.LogError("照片對焦切割未啟動：尚未取得本次拿起照片後的偵測結果。", this);
+    }
+
+    private void HandleDetectionCompleted(bool success)
+    {
+        if (!cutRequested)
+            return;
+
+        cutRequested = false;
+
+        if (!success)
+        {
+            Debug.LogError("照片偵測失敗，取消本次對焦切割。", this);
+            return;
+        }
+
+        if (state == PlacementState.Placing && sceneCutTest != null)
+            sceneCutTest.CutAllDetectedCandidates();
     }
 
     /// <summary>

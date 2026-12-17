@@ -2,9 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// B2 測試器：依序使用 Phase A 的 Left、Right、Top、Bottom 平面切割單一 Mesh。
-/// 每一步保留視錐內側（Plane 正側），並累積視錐外側片段。
-/// 本測試不刪除原物件、不執行正式場景替換。
+/// B2 測試器：透過共用四平面核心切割單一 Mesh。
+/// 本測試保留 Inside 與 Outside 結果，不刪除原物件。
 /// </summary>
 [DisallowMultipleComponent]
 public class PhotoFrustumSequentialCutTest : MonoBehaviour
@@ -57,104 +56,30 @@ public class PhotoFrustumSequentialCutTest : MonoBehaviour
             frustumDetector.BottomBoundaryPlane
         };
 
-        string[] planeNames = { "Left", "Right", "Top", "Bottom" };
-
-        for (int i = 0; i < worldPlanes.Length; i++)
+        if (!MeshFrustumCutter.TryCut(
+            sourceFilter.sharedMesh,
+            transform,
+            worldPlanes,
+            MeshCutRetainSide.Both,
+            out MeshFrustumCutResult cutResult,
+            out string error))
         {
-            if (worldPlanes[i].normal.sqrMagnitude < 0.9f)
-            {
-                Debug.LogError("B2 失敗：Phase A 的四個數學平面尚未建立。請先在 PhotoFrustumDetector 執行 Phase A 偵測，再執行 B2。", this);
-                return;
-            }
+            Debug.LogError("B2 四平面切割失敗：" + error, this);
+            return;
         }
 
-        // 使用獨立副本作為工作 Mesh，避免「整塊都在平面一側」時把原始 Mesh 當成輸出並誤刪。
-        Mesh currentInside = Instantiate(sourceFilter.sharedMesh);
-        currentInside.name = sourceFilter.sharedMesh.name + "_B2_Working";
-        var outsideMeshes = new List<Mesh>();
+        if (cutResult.InsideMesh != null)
+            CreateResult("Inside_Final", cutResult.InsideMesh, sourceRenderer.sharedMaterials);
 
-        for (int i = 0; i < worldPlanes.Length; i++)
-        {
-            Plane localPlane = TransformPlaneToLocal(worldPlanes[i], transform);
-
-            // B1 只處理真正穿過 Mesh 的平面；未穿過時先分類並直接傳遞。
-            int side = ClassifyMeshSide(currentInside, localPlane);
-            if (side == 0)
-            {
-                if (!MeshPlaneCutter.TryCut(
-                    currentInside, localPlane,
-                    out Mesh positiveMesh, out Mesh negativeMesh, out string error))
-                {
-                    DestroyTemporaryMeshes(outsideMeshes);
-                    if (currentInside != null) Destroy(currentInside);
-                    Debug.LogError($"B2 在 {planeNames[i]} 平面切割失敗：{error}", this);
-                    return;
-                }
-
-                outsideMeshes.Add(negativeMesh);
-                Destroy(currentInside);
-                currentInside = positiveMesh;
-            }
-            else if (side < 0)
-            {
-                // 整塊都在平面負側：它已完全位於目前邊界之外，不再進入後續平面。
-                outsideMeshes.Add(currentInside);
-                currentInside = null;
-                break;
-            }
-            // side > 0：整塊都在正側，完全位於目前邊界內，繼續下一個平面。
-        }
-
-        if (currentInside != null)
-            CreateResult("Inside_Final", currentInside, sourceRenderer.sharedMaterials);
-
-        for (int i = 0; i < outsideMeshes.Count; i++)
-            CreateResult($"Outside_{i + 1}", outsideMeshes[i], sourceRenderer.sharedMaterials);
+        for (int i = 0; i < cutResult.OutsideMeshes.Count; i++)
+            CreateResult("Outside_" + (i + 1), cutResult.OutsideMeshes[i], sourceRenderer.sharedMaterials);
 
         if (hideOriginalAfterSuccess)
             sourceRenderer.enabled = false;
 
         Debug.Log(
-            $"B2 四平面切割完成：Outside {outsideMeshes.Count} 個，Inside {(currentInside != null ? 1 : 0)} 個。原始物件未刪除。",
+            $"B2 四平面切割完成：Outside {cutResult.OutsideMeshes.Count} 個，Inside {(cutResult.InsideMesh != null ? 1 : 0)} 個。原始物件未刪除。",
             this);
-    }
-
-    /// <summary>
-    /// 回傳 1 = 全部在正側，-1 = 全部在負側，0 = 平面穿過 Mesh。
-    /// </summary>
-    private static int ClassifyMeshSide(Mesh mesh, Plane plane)
-    {
-        bool hasPositive = false;
-        bool hasNegative = false;
-        Vector3[] vertices = mesh.vertices;
-
-        for (int i = 0; i < vertices.Length; i++)
-        {
-            float distance = plane.GetDistanceToPoint(vertices[i]);
-            if (distance > 0.00001f) hasPositive = true;
-            else if (distance < -0.00001f) hasNegative = true;
-
-            if (hasPositive && hasNegative)
-                return 0;
-        }
-
-        if (hasNegative && !hasPositive) return -1;
-        return 1;
-    }
-
-    /// <summary>
-    /// 將世界座標平面轉為 Mesh 局部座標。
-    /// 法線使用 localToWorldMatrix 的轉置矩陣，才能正確處理非等比縮放。
-    /// </summary>
-    private static Plane TransformPlaneToLocal(Plane worldPlane, Transform target)
-    {
-        Vector3 worldPoint = -worldPlane.distance * worldPlane.normal;
-        Vector3 localPoint = target.InverseTransformPoint(worldPoint);
-
-        Matrix4x4 normalMatrix = target.localToWorldMatrix.transpose;
-        Vector3 localNormal = normalMatrix.MultiplyVector(worldPlane.normal).normalized;
-
-        return new Plane(localNormal, localPoint);
     }
 
     private void CreateResult(string suffix, Mesh mesh, Material[] sourceMaterials)
@@ -208,14 +133,5 @@ public class PhotoFrustumSequentialCutTest : MonoBehaviour
             originalRenderer.enabled = true;
 
         Debug.Log("B2 測試輸出已清除，原始物件已恢復顯示。", this);
-    }
-
-    private static void DestroyTemporaryMeshes(List<Mesh> meshes)
-    {
-        for (int i = 0; i < meshes.Count; i++)
-        {
-            if (meshes[i] != null)
-                Destroy(meshes[i]);
-        }
     }
 }

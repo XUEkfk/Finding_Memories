@@ -11,10 +11,13 @@ public class PhotoFrustumDetector : MonoBehaviour
 {
     private enum BoundarySide { Left = 0, Right = 1, Top = 2, Bottom = 3, Interior = 4 }
 
-    [Header("照片空間參考")]
+    [Header("相機來源（指定後優先使用 Camera 實際參數）")]
+    [SerializeField] private Camera captureCamera;
+
+    [Header("舊版照片空間參考（未指定 Capture Camera 時使用）")]
     [SerializeField] private Transform photoReference;
 
-    [Header("照片幾何資料")]
+    [Header("舊版照片幾何資料（未指定 Capture Camera 時使用）")]
     [SerializeField] private PhotoSceneMapping photoGeometryData;
 
     [Header("偵測設定")]
@@ -36,6 +39,9 @@ public class PhotoFrustumDetector : MonoBehaviour
     private Vector3 farBottomRight;
     private Vector3 farTopRight;
     private Vector3 farTopLeft;
+    private Transform frustumReference;
+    private float currentNearDistance;
+    private float currentFarDistance;
 
     // 真正供後續幾何切割使用的數學平面；Trigger Mesh 只負責收集候選物件。
     private Plane leftBoundaryPlane;
@@ -55,6 +61,14 @@ public class PhotoFrustumDetector : MonoBehaviour
     public Plane RightBoundaryPlane => rightBoundaryPlane;
     public Plane TopBoundaryPlane => topBoundaryPlane;
     public Plane BottomBoundaryPlane => bottomBoundaryPlane;
+
+    // * 提供玩家流程判斷偵測是否完成，避免對焦時切割到未完成的候選集合。
+    public bool IsDetecting => isDetecting;
+    public bool HasDetectionResult { get; private set; }
+    public event System.Action<bool> DetectionCompleted;
+
+    // * 提供 Phase A 使用的 Capture Camera，供幾何座標轉換使用。
+    public Camera CaptureCamera => captureCamera;
 
     private void Awake()
     {
@@ -87,6 +101,7 @@ public class PhotoFrustumDetector : MonoBehaviour
             return;
         }
 
+        HasDetectionResult = false;
         isDetecting = true;
         StartCoroutine(DetectRoutine());
     }
@@ -95,7 +110,9 @@ public class PhotoFrustumDetector : MonoBehaviour
     {
         if (!TryBuildGeometry())
         {
+            HasDetectionResult = false;
             isDetecting = false;
+            DetectionCompleted?.Invoke(false);
             yield break;
         }
 
@@ -118,27 +135,64 @@ public class PhotoFrustumDetector : MonoBehaviour
             this
         );
 
+        HasDetectionResult = true;
         isDetecting = false;
+        DetectionCompleted?.Invoke(true);
     }
 
     private bool TryBuildGeometry()
     {
-        if (photoReference == null)
-        {
-            Debug.LogError("PhotoFrustumDetector：缺少 Photo Reference。", this);
-            return false;
-        }
+        float verticalFieldOfView;
+        float aspectRatio;
 
-        if (photoGeometryData == null)
+        if (captureCamera != null)
         {
-            Debug.LogError("PhotoFrustumDetector：尚未指定 PhotoSceneMapping。", this);
-            return false;
-        }
+            if (captureCamera.orthographic)
+            {
+                Debug.LogError("PhotoFrustumDetector：目前只支援透視相機，Capture Camera 不可使用 Orthographic。", this);
+                return false;
+            }
 
-        if (!photoGeometryData.TryValidate(out string validationError))
+            frustumReference = captureCamera.transform;
+            verticalFieldOfView = captureCamera.fieldOfView;
+            aspectRatio = captureCamera.aspect;
+            currentNearDistance = captureCamera.nearClipPlane;
+            currentFarDistance = captureCamera.farClipPlane;
+
+            if (!IsFinite(verticalFieldOfView) || verticalFieldOfView <= 0f || verticalFieldOfView >= 179f ||
+                !IsFinite(aspectRatio) || aspectRatio <= 0f ||
+                !IsFinite(currentNearDistance) || !IsFinite(currentFarDistance) ||
+                currentNearDistance <= 0f || currentFarDistance <= currentNearDistance)
+            {
+                Debug.LogError("PhotoFrustumDetector：Capture Camera 的 FOV、Aspect、Near/Far 參數無效。", this);
+                return false;
+            }
+        }
+        else
         {
-            Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
-            return false;
+            if (photoReference == null)
+            {
+                Debug.LogError("PhotoFrustumDetector：未指定 Capture Camera，也缺少舊版 Photo Reference。", this);
+                return false;
+            }
+
+            if (photoGeometryData == null)
+            {
+                Debug.LogError("PhotoFrustumDetector：未指定 Capture Camera，也缺少舊版 PhotoSceneMapping。", this);
+                return false;
+            }
+
+            if (!photoGeometryData.TryValidate(out string validationError))
+            {
+                Debug.LogError($"PhotoFrustumDetector：{validationError}", this);
+                return false;
+            }
+
+            frustumReference = photoReference;
+            verticalFieldOfView = photoGeometryData.VerticalFieldOfView;
+            aspectRatio = photoGeometryData.AspectRatio;
+            currentNearDistance = photoGeometryData.NearDistance;
+            currentFarDistance = photoGeometryData.FarDistance;
         }
 
         if (boundaryThickness <= 0f)
@@ -147,17 +201,16 @@ public class PhotoFrustumDetector : MonoBehaviour
             return false;
         }
 
-        float farDistance = photoGeometryData.FarDistance;
-        float halfHeight = farDistance * Mathf.Tan(
-            photoGeometryData.VerticalFieldOfView * 0.5f * Mathf.Deg2Rad
+        float halfHeight = currentFarDistance * Mathf.Tan(
+            verticalFieldOfView * 0.5f * Mathf.Deg2Rad
         );
-        float halfWidth = halfHeight * photoGeometryData.AspectRatio;
+        float halfWidth = halfHeight * aspectRatio;
 
-        apex = photoReference.position;
-        farBottomLeft = photoReference.TransformPoint(new Vector3(-halfWidth, -halfHeight, farDistance));
-        farBottomRight = photoReference.TransformPoint(new Vector3(halfWidth, -halfHeight, farDistance));
-        farTopRight = photoReference.TransformPoint(new Vector3(halfWidth, halfHeight, farDistance));
-        farTopLeft = photoReference.TransformPoint(new Vector3(-halfWidth, halfHeight, farDistance));
+        apex = frustumReference.position;
+        farBottomLeft = frustumReference.TransformPoint(new Vector3(-halfWidth, -halfHeight, currentFarDistance));
+        farBottomRight = frustumReference.TransformPoint(new Vector3(halfWidth, -halfHeight, currentFarDistance));
+        farTopRight = frustumReference.TransformPoint(new Vector3(halfWidth, halfHeight, currentFarDistance));
+        farTopLeft = frustumReference.TransformPoint(new Vector3(-halfWidth, halfHeight, currentFarDistance));
 
         // 這四個 Plane 是精確的零厚度數學邊界，與下方有厚度的 Trigger Collider 分開保存。
         leftBoundaryPlane = new Plane(apex, farTopLeft, farBottomLeft);
@@ -180,7 +233,24 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private void BuildBoundaryVolume(BoundarySide side, Vector3 a, Vector3 b, Vector3 c)
     {
+        // 先確認邊界三角形本身有效，避免退化平面產生無效 Convex Mesh。
+        Vector3 cross = Vector3.Cross(b - a, c - a);
+        float triangleArea = cross.magnitude * 0.5f;
         Vector3 normal = GetBoundaryPlane(side).normal;
+
+        if (!IsFinite(triangleArea) || triangleArea <= 0.000001f ||
+            !IsFinite(normal) || normal.sqrMagnitude < 0.99f ||
+            !IsFinite(boundaryThickness) || boundaryThickness <= 0.0001f)
+        {
+            Debug.LogError(
+                $"PhotoFrustumDetector：{side} 邊界幾何退化，略過建立 Trigger。 " +
+                $"TriangleArea={triangleArea}, Normal={normal}, " +
+                $"BoundaryThickness={boundaryThickness}, A={a}, B={b}, C={c}",
+                this
+            );
+            return;
+        }
+
         Vector3 offset = normal * (boundaryThickness * 0.5f);
 
         Vector3[] worldVertices =
@@ -189,12 +259,13 @@ public class PhotoFrustumDetector : MonoBehaviour
             a + offset, b + offset, c + offset
         };
 
+        // 三角柱外側面統一採用一致的頂點繞行方向，避免 Convex Mesh Cooking 拓樸異常。
         int[] triangles =
         {
-            0, 1, 2, 3, 5, 4,
-            0, 3, 4, 0, 4, 1,
-            1, 4, 5, 1, 5, 2,
-            2, 5, 3, 2, 3, 0
+            0, 2, 1, 3, 4, 5,
+            0, 4, 3, 0, 1, 4,
+            1, 5, 4, 1, 2, 5,
+            2, 3, 5, 2, 0, 3
         };
 
         CreateTriggerVolume(side.ToString(), worldVertices, triangles, (int)side);
@@ -241,6 +312,48 @@ public class PhotoFrustumDetector : MonoBehaviour
         for (int i = 0; i < worldVertices.Length; i++)
             localVertices[i] = transform.InverseTransformPoint(worldVertices[i]);
 
+        // Convex Mesh 至少需要四個有效且不共面的頂點；先檢查座標與縮放。
+        int uniqueVertexCount = CountUniqueVertices(localVertices, 0.000001f);
+        Vector3 lossyScale = transform.lossyScale;
+        bool invalidScale = !IsFinite(lossyScale) ||
+            Mathf.Abs(lossyScale.x) < 0.000001f ||
+            Mathf.Abs(lossyScale.y) < 0.000001f ||
+            Mathf.Abs(lossyScale.z) < 0.000001f;
+
+        if (volumeName == BoundarySide.Bottom.ToString())
+        {
+            string vertexLog = "";
+            for (int i = 0; i < worldVertices.Length; i++)
+            {
+                vertexLog += $"\nV{i}: World={worldVertices[i]}, Local={localVertices[i]}";
+            }
+
+            float bottomArea = Vector3.Cross(
+                worldVertices[1] - worldVertices[0],
+                worldVertices[2] - worldVertices[0]
+            ).magnitude * 0.5f;
+
+            Debug.Log(
+                $"PhotoFrustumDetector Bottom Trigger 診斷：Area={bottomArea}, " +
+                $"UniqueLocalVertices={uniqueVertexCount}/{localVertices.Length}, " +
+                $"LossyScale={lossyScale}, BoundaryThickness={boundaryThickness}, " +
+                $"DetectorPosition={transform.position}, DetectorRotation={transform.rotation}" +
+                vertexLog,
+                this
+            );
+        }
+
+        if (uniqueVertexCount < 4 || invalidScale)
+        {
+            Debug.LogError(
+                $"PhotoFrustumDetector：{volumeName} Trigger 的頂點或 Transform 無效，略過建立 Collider。 " +
+                $"UniqueLocalVertices={uniqueVertexCount}/{localVertices.Length}, LossyScale={lossyScale}",
+                this
+            );
+            Destroy(volume);
+            return;
+        }
+
         Mesh mesh = new Mesh { name = "Frustum_" + volumeName + "_DetectionMesh" };
         mesh.vertices = localVertices;
         mesh.triangles = triangles;
@@ -251,7 +364,7 @@ public class PhotoFrustumDetector : MonoBehaviour
         meshCollider.convex = true;
         meshCollider.isTrigger = true;
         meshCollider.enabled = false;
-
+        
         PhotoFrustumTriggerRelay relay = volume.AddComponent<PhotoFrustumTriggerRelay>();
         relay.Initialize(this, side);
 
@@ -282,15 +395,15 @@ public class PhotoFrustumDetector : MonoBehaviour
 
         // 用 Bounds 在相機前向的投影範圍判斷，避免物件中心在 Near 外、
         // 但物件本身已跨入有效深度區間時被錯誤排除。
-        Vector3 forward = photoReference.forward;
+        Vector3 forward = frustumReference.forward;
         float depthCenter = Vector3.Dot(bounds.center - apex, forward);
         float depthRadius =
             Mathf.Abs(forward.x) * bounds.extents.x +
             Mathf.Abs(forward.y) * bounds.extents.y +
             Mathf.Abs(forward.z) * bounds.extents.z;
 
-        if (depthCenter + depthRadius < photoGeometryData.NearDistance ||
-            depthCenter - depthRadius > photoGeometryData.FarDistance)
+        if (depthCenter + depthRadius < currentNearDistance ||
+            depthCenter - depthRadius > currentFarDistance)
             return;
 
         detectedBySide[side].Add(candidate);
@@ -336,15 +449,54 @@ public class PhotoFrustumDetector : MonoBehaviour
                 continue;
 
             MeshCollider meshCollider = volume.GetComponent<MeshCollider>();
-            if (meshCollider != null)
+            if (meshCollider != null){
                 meshCollider.enabled = enabledState;
+            }
+            
         }
+    }
+
+    private static bool IsFinite(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static bool IsFinite(Vector3 value)
+    {
+        return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+    }
+
+    private static int CountUniqueVertices(Vector3[] vertices, float tolerance)
+    {
+        List<Vector3> uniqueVertices = new List<Vector3>();
+
+        foreach (Vector3 vertex in vertices)
+        {
+            if (!IsFinite(vertex))
+                continue;
+
+            bool alreadyExists = false;
+            foreach (Vector3 uniqueVertex in uniqueVertices)
+            {
+                if ((vertex - uniqueVertex).sqrMagnitude <= tolerance * tolerance)
+                {
+                    alreadyExists = true;
+                    break;
+                }
+            }
+
+            if (!alreadyExists)
+                uniqueVertices.Add(vertex);
+        }
+
+        return uniqueVertices.Count;
     }
 
     private void OnDrawGizmosSelected()
     {
         // 每次 Scene View 重繪都重新計算，確保 Inspector 參數或 Transform 改變時線框同步更新。
-        if (photoReference == null || photoGeometryData == null || !TryBuildGeometry())
+        if ((captureCamera == null && (photoReference == null || photoGeometryData == null)) ||
+            !TryBuildGeometry())
             return;
 
         Gizmos.color = Color.cyan;
