@@ -67,6 +67,7 @@ Render Texture 只負責照片影像，不包含完整深度或 3D 幾何。幾�
 - [故事與世界觀](docs/STORY_AND_WORLD.md)
 - [核心機制](docs/CORE_MECHANIC.md)
 - [技術總覽](docs/TECHNICAL/TECHNICAL_OVERVIEW.md)
+- [參考遊戲與技術研究](docs/TECHNICAL/REFERENCE_GAMES_AND_TECHNICAL_RESEARCH.md)
 - [照片空間與幾何流程](docs/TECHNICAL/PHOTO_SPATIAL_MAPPING.md)
 - [技術限制](docs/TECHNICAL/TECHNICAL_LIMITATIONS.md)
 - [原型計畫](docs/DEVELOPMENT/PROTOTYPE_PLAN.md)
