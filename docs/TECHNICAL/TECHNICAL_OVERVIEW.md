@@ -5,9 +5,13 @@
 
 目前不使用 Photo Geometry Data 容器，也不在放置端切割或替換目的地原始 Mesh。
 
-技術參考分工：
+## 參考遊戲與技術研究
+本專案的參考來源、原始碼閱讀清單、技術差異與可借鑑範圍，集中記錄於 [參考遊戲與技術研究](REFERENCE_GAMES_AND_TECHNICAL_RESEARCH.md)。
+
 - **Viewfinder**：遊戲概念與照片改變空間的設計參考。公開資料不等於原作完整內部技術規格。
 - **TNTC**：第三方 Unity 技術重現，作為視錐偵測與 Mesh Cutting 的實作研究參考；不是 Viewfinder 原始程式碼，也不代表本專案直接移植整套方案。
+- 研究 TNTC 時，必須區分 Trigger 候選物件偵測與真正的 Mesh Cutting；Trigger Collider 不是切割平面。
+- TNTC 早期研究曾以預先配置 Geometry Package 為前提；Finding Memories 後續已改為 Capture Camera 動態擷取與相機空間複製，早期方案只保留為歷史背景。
 
 ## 系統責任
 
