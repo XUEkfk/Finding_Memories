@@ -87,7 +87,13 @@ public class PhotoPlacementController : MonoBehaviour
 
         activeCaptureSource = assignment.CaptureSource;
         activeCaptureSource.DetectionCompleted += HandleDetectionCompleted;
-        activeCaptureSource.BeginDetection();
+
+        if (!activeCaptureSource.BeginDetection())
+        {
+            UnsubscribeActiveSource();
+            activeCaptureSource = null;
+            Debug.LogError("照片偵測未啟動：來源無法接受新的偵測工作。", photo);
+        }
     }
 
     private void Update()
