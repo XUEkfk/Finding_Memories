@@ -170,10 +170,15 @@ public class PhotoFrustumDetector : MonoBehaviour
             if (stateController == null)
                 stateController = body.gameObject.AddComponent<PhysicsStateController>();
 
-            if (stateController.OriginalIsKinematic)
-                continue;
-
             stateController.FreezeTemporarily(this);
+
+            // 原本已是 Kinematic 的物件不需要由 Detector 持續管理。
+            if (stateController.OriginalIsKinematic)
+            {
+                stateController.RestoreOriginalState(this);
+                continue;
+            }
+
             frozenObjectControllers.Add(stateController);
         }
 
