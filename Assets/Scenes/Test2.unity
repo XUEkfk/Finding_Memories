@@ -3950,7 +3950,7 @@ BoxCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
@@ -5664,7 +5664,6 @@ GameObject:
   - component: {fileID: 1384552666}
   - component: {fileID: 1384552665}
   - component: {fileID: 1384552664}
-  - component: {fileID: 1384552670}
   - component: {fileID: 1384552669}
   m_Layer: 0
   m_Name: TestPhoto
@@ -5719,7 +5718,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.5, y: 1.5, z: 1}
+  m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!23 &1384552666
 MeshRenderer:
@@ -5786,13 +5785,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1384552662}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -11.36, y: -1.56, z: 13.742}
-  m_LocalScale: {x: 0.5, y: 0.65, z: 0.05}
-  m_ConstrainProportionsScale: 0
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.82, y: 0.83, z: 0.29303026}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
+  m_ConstrainProportionsScale: 1
   m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+  m_Father: {fileID: 8048586796402683567}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1384552669
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5805,20 +5804,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 541bfe24fa581004cb59d9c0b60106b6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InteractionObject
-  objectName: Teatpoho
-  objectStatus: -1
---- !u!114 &1384552670
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1384552662}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5c8fb7a9cacc88e4d80e464fd9f13896, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PhotoSceneMappingReference
+  objectName: "\u6E2C\u8A66\u8CC7\u65991"
+  objectStatus: 2
 --- !u!1 &1469971329
 GameObject:
   m_ObjectHideFlags: 0
@@ -7781,7 +7768,7 @@ Transform:
   m_GameObject: {fileID: 1848490313}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -9.2, y: -0.8569999, z: 12.575}
+  m_LocalPosition: {x: -9.2, y: -0.857, z: 12.575}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -8854,7 +8841,7 @@ BoxCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
@@ -19947,6 +19934,7 @@ Transform:
   - {fileID: 1766119822}
   - {fileID: 1070516014}
   - {fileID: 943666996}
+  - {fileID: 1384552668}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!64 &8084553111574222158
@@ -21945,7 +21933,6 @@ SceneRoots:
   - {fileID: 115736580}
   - {fileID: 1652822872}
   - {fileID: 1848490317}
-  - {fileID: 1384552668}
   - {fileID: 1058731694}
   - {fileID: 1379562338}
   - {fileID: 9000000000000000012}
