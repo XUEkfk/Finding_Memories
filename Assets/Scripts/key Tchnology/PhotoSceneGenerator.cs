@@ -99,12 +99,25 @@ public class PhotoSceneGenerator : MonoBehaviour
                 copiedMesh.name = sourceFilter.sharedMesh.name + "_WorldCopy";
                 clone.GetComponent<MeshFilter>().sharedMesh = copiedMesh;
 
-                // * 複製 MeshCollider 的引用，避免 #13 清除來源 Mesh 後碰撞器失效。
-                MeshCollider[] meshColliders = clone.GetComponents<MeshCollider>();
+                // * 讓根物件 MeshCollider 使用獨立複製的 Mesh，避免 #13 清除來源 Mesh 後失效。
+                // * 只有實際附屬於 Dynamic Rigidbody 的 MeshCollider 才使用 Convex。
+                // * 固定物件保留非凸面碰撞；不新增 Rigidbody，也不修改視覺 Mesh。
+                MeshCollider[] meshColliders = clone.GetComponentsInChildren<MeshCollider>(true);
                 for (int colliderIndex = 0; colliderIndex < meshColliders.Length; colliderIndex++)
                 {
-                    meshColliders[colliderIndex].sharedMesh = null;
-                    meshColliders[colliderIndex].sharedMesh = copiedMesh;
+                    MeshCollider meshCollider = meshColliders[colliderIndex];
+
+                    if (meshCollider.gameObject == clone)
+                    {
+                        meshCollider.sharedMesh = null;
+                        meshCollider.sharedMesh = copiedMesh;
+                    }
+
+                    Rigidbody attachedBody = meshCollider.attachedRigidbody;
+                    if (attachedBody != null && !attachedBody.isKinematic)
+                    {
+                        meshCollider.convex = true;
+                    }
                 }
 
                 copiedMeshes.Add(copiedMesh);
