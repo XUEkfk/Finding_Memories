@@ -7,9 +7,11 @@ using UnityEngine;
 /// </summary>
 public class PhotoSceneGenerator : MonoBehaviour
 {
-    private readonly HashSet<int> generatedPhotoIds = new HashSet<int>();
-    private readonly List<GameObject> generatedRoots = new List<GameObject>();
-    private readonly List<Mesh> generatedMeshes = new List<Mesh>();
+    // 只記錄執行期間各張照片生成的 Root 與 Mesh 資源，不建立序列化資料容器。
+    private readonly Dictionary<int, GameObject> generatedRootsByPhotoId =
+        new Dictionary<int, GameObject>();
+    private readonly Dictionary<int, List<Mesh>> generatedMeshesByPhotoId =
+        new Dictionary<int, List<Mesh>>();
 
     /// <summary>
     /// 將 #13 的 Inside 結果複製到 B Camera。
@@ -33,7 +35,7 @@ public class PhotoSceneGenerator : MonoBehaviour
         }
 
         int photoId = sourcePhoto.GetInstanceID();
-        if (generatedPhotoIds.Contains(photoId))
+        if (generatedRootsByPhotoId.ContainsKey(photoId))
         {
             Debug.LogWarning("PhotoSceneGenerator：這張照片已經複製過切割結果。", sourcePhoto);
             return false;
@@ -105,14 +107,12 @@ public class PhotoSceneGenerator : MonoBehaviour
             {
                 Debug.LogError("PhotoSceneGenerator：沒有成功複製任何切割結果。", this);
                 Destroy(newRoot);
-                for (int i = 0; i < copiedMeshes.Count; i++)
-                    Destroy(copiedMeshes[i]);
+                DestroyCopiedMeshes(copiedMeshes);
                 return false;
             }
 
-            generatedRoots.Add(newRoot);
-            generatedMeshes.AddRange(copiedMeshes);
-            generatedPhotoIds.Add(photoId);
+            generatedRootsByPhotoId.Add(photoId, newRoot);
+            generatedMeshesByPhotoId.Add(photoId, copiedMeshes);
 
             Debug.Log(
                 $"PhotoSceneGenerator：已將 {copiedCount} 個 Inside 結果複製到 B Camera「{targetCamera.name}」底下。",
@@ -123,35 +123,66 @@ public class PhotoSceneGenerator : MonoBehaviour
         catch (System.Exception exception)
         {
             Destroy(newRoot);
-            for (int i = 0; i < copiedMeshes.Count; i++)
-            {
-                if (copiedMeshes[i] != null)
-                    Destroy(copiedMeshes[i]);
-            }
-
+            DestroyCopiedMeshes(copiedMeshes);
             Debug.LogException(exception, this);
             return false;
         }
     }
 
+    /// <summary>
+    /// 移除指定照片生成的 B Camera 結果，保留其他照片。
+    /// 必須在來源照片尚未 Destroy 時呼叫。
+    /// </summary>
+    public bool RemoveGeneratedScene(Transform sourcePhoto)
+    {
+        if (sourcePhoto == null)
+            return false;
+
+        int photoId = sourcePhoto.GetInstanceID();
+        if (!generatedRootsByPhotoId.TryGetValue(photoId, out GameObject root))
+            return false;
+
+        if (root != null)
+            Destroy(root);
+
+        if (generatedMeshesByPhotoId.TryGetValue(photoId, out List<Mesh> meshes))
+            DestroyCopiedMeshes(meshes);
+
+        generatedRootsByPhotoId.Remove(photoId);
+        generatedMeshesByPhotoId.Remove(photoId);
+        return true;
+    }
+
+    private void DestroyCopiedMeshes(List<Mesh> meshes)
+    {
+        for (int i = meshes.Count - 1; i >= 0; i--)
+        {
+            if (meshes[i] != null)
+                Destroy(meshes[i]);
+        }
+
+        meshes.Clear();
+    }
+
     [ContextMenu("Clear Generated Cut Results")]
     public void ClearGeneratedScenes()
     {
-        for (int i = generatedRoots.Count - 1; i >= 0; i--)
+        foreach (GameObject root in generatedRootsByPhotoId.Values)
         {
-            if (generatedRoots[i] != null)
-                Destroy(generatedRoots[i]);
+            if (root != null)
+                Destroy(root);
         }
-        generatedRoots.Clear();
 
-        for (int i = generatedMeshes.Count - 1; i >= 0; i--)
-        {
-            if (generatedMeshes[i] != null)
-                Destroy(generatedMeshes[i]);
-        }
-        generatedMeshes.Clear();
+        foreach (List<Mesh> meshes in generatedMeshesByPhotoId.Values)
+            DestroyCopiedMeshes(meshes);
 
-        generatedPhotoIds.Clear();
-        Debug.Log("PhotoSceneGenerator：已清除生成結果。", this);
+        generatedRootsByPhotoId.Clear();
+        generatedMeshesByPhotoId.Clear();
+        Debug.Log("PhotoSceneGenerator：已清除所有照片的生成結果。", this);
+    }
+
+    private void OnDestroy()
+    {
+        ClearGeneratedScenes();
     }
 }
