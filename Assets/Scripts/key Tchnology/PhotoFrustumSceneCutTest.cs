@@ -213,8 +213,8 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         result.name = source.name + "_SceneCut_" + suffix;
 
         // * #13 暫存副本繼承來源的原始物理狀態，但維持偵測期間的凍結狀態。
-        PhysicsStateController sourceState = source.GetComponent<PhysicsStateController>();
-        PhysicsStateController resultState = result.GetComponent<PhysicsStateController>();
+        IPhysicsStateControl sourceState = source.GetComponent<PhysicsStateController>();
+        IPhysicsStateControl resultState = result.GetComponent<PhysicsStateController>();
         if (sourceState != null && resultState != null)
             resultState.InitializeAsCopy(sourceState.OriginalIsKinematic, true);
 
@@ -237,7 +237,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             MeshCollider meshCollider = meshColliders[i];
 
             Rigidbody attachedBody = meshCollider.attachedRigidbody;
-            PhysicsStateController bodyState = attachedBody != null
+            IPhysicsStateControl bodyState = attachedBody != null
                 ? attachedBody.GetComponent<PhysicsStateController>()
                 : null;
             bool hasDynamicBody = attachedBody != null &&
