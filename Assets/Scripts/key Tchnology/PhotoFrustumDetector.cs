@@ -45,6 +45,10 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private bool isDetecting;
 
+    // * 記錄偵測前的 Rigidbody 狀態，等 B Camera 生成成功後再還原。
+    private readonly Dictionary<Rigidbody, bool> originalKinematicStates =
+        new Dictionary<Rigidbody, bool>();
+
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
     public IReadOnlyCollection<GameObject> RightCandidates => detectedBySide[(int)BoundarySide.Right];
     public IReadOnlyCollection<GameObject> TopCandidates => detectedBySide[(int)BoundarySide.Top];
@@ -93,6 +97,7 @@ public class PhotoFrustumDetector : MonoBehaviour
         }
 
         HasDetectionResult = false;
+        SetVisibleDynamicBodiesKinematic(); // * 偵測前先固定視錐內的動態 Rigidbody。
         isDetecting = true;
         StartCoroutine(DetectRoutine());
     }
@@ -103,6 +108,7 @@ public class PhotoFrustumDetector : MonoBehaviour
         {
             HasDetectionResult = false;
             isDetecting = false;
+            RestoreDynamicBodies(); // * 幾何建立失敗，還原原本物理狀態。
             DetectionCompleted?.Invoke(false);
             yield break;
         }
@@ -129,6 +135,54 @@ public class PhotoFrustumDetector : MonoBehaviour
         HasDetectionResult = true;
         isDetecting = false;
         DetectionCompleted?.Invoke(true);
+    }
+
+    // * 偵測前先固定視錐範圍內、原本由 Dynamic Rigidbody 驅動的物件。
+    private void SetVisibleDynamicBodiesKinematic()
+    {
+        if (captureCamera == null)
+            return;
+
+        Plane[] cameraPlanes = GeometryUtility.CalculateFrustumPlanes(captureCamera);
+        Rigidbody[] bodies = FindObjectsByType<Rigidbody>(FindObjectsSortMode.None);
+
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            Rigidbody body = bodies[i];
+            if (body == null || body.isKinematic)
+                continue;
+
+            if ((detectableLayers.value & (1 << body.gameObject.layer)) == 0)
+                continue;
+
+            Renderer bodyRenderer = body.GetComponent<Renderer>();
+            if (bodyRenderer == null)
+                bodyRenderer = body.GetComponentInChildren<Renderer>();
+
+            if (bodyRenderer == null ||
+                !GeometryUtility.TestPlanesAABB(cameraPlanes, bodyRenderer.bounds))
+                continue;
+
+            if (!originalKinematicStates.ContainsKey(body))
+                originalKinematicStates.Add(body, body.isKinematic);
+
+            body.isKinematic = true;
+        }
+
+        Physics.SyncTransforms();
+    }
+
+    // * B Camera 生成成功或流程取消時，還原偵測前的 Rigidbody 狀態。
+    public void RestoreDynamicBodies()
+    {
+        foreach (KeyValuePair<Rigidbody, bool> entry in originalKinematicStates)
+        {
+            if (entry.Key != null)
+                entry.Key.isKinematic = entry.Value;
+        }
+
+        originalKinematicStates.Clear();
+        Physics.SyncTransforms();
     }
 
     private bool TryBuildGeometry()
