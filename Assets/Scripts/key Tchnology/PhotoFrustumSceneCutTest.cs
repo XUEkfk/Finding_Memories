@@ -64,7 +64,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         for (int i = 0; i < worldPlanes.Length; i++)
         {
             if (worldPlanes[i].normal.sqrMagnitude < 0.9f)
-            {
+             {
                 Debug.LogError(
                     "Scene Cut 失敗：四個數學平面尚未建立。請先在 PhotoFrustumDetector 執行 Phase A 偵測。",
                     this);
