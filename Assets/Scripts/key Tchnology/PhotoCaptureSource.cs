@@ -105,6 +105,13 @@ public class PhotoCaptureSource : MonoBehaviour
         }
     }
 
+    // * 將偵測期間暫時固定的原始 Rigidbody 還原。
+    public void RestoreDetectedBodies()
+    {
+        if (frustumDetector != null)
+            frustumDetector.RestoreDynamicBodies();
+    }
+
     public void ClearGeneratedResults()
     {
         if (sceneCutTest != null)
