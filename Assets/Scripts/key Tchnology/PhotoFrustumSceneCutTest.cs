@@ -245,12 +245,25 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             renderer = result.AddComponent<MeshRenderer>();
 
         // * 若來源有 MeshCollider，讓碰撞網格同步使用切割後的 Mesh。
-        // * 其他 Collider（Box / Sphere / Capsule 等）保留原本設定。 
-        MeshCollider[] meshColliders = result.GetComponents<MeshCollider>();
+        // * 固定物件保留非凸面碰撞；只有實際受 Dynamic Rigidbody 驅動的 MeshCollider 才改為 Convex。
+        // * 不新增 Rigidbody，也不改變視覺 Mesh。
+        MeshCollider[] meshColliders = result.GetComponentsInChildren<MeshCollider>(true);
         for (int i = 0; i < meshColliders.Length; i++)
         {
-            meshColliders[i].sharedMesh = null;
-            meshColliders[i].sharedMesh = mesh;
+            MeshCollider meshCollider = meshColliders[i];
+
+            // 根物件使用切割後的 Mesh；子物件的碰撞網格維持來源設定。
+            if (meshCollider.gameObject == result)
+            {
+                meshCollider.sharedMesh = null;
+                meshCollider.sharedMesh = mesh;
+            }
+
+            Rigidbody attachedBody = meshCollider.attachedRigidbody;
+            if (attachedBody != null && !attachedBody.isKinematic)
+            {
+                meshCollider.convex = true;
+            }
         }
         Material[] sourceMaterials = sourceRenderer.sharedMaterials;
         Material[] outputMaterials = new Material[mesh.subMeshCount];
