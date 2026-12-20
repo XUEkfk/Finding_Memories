@@ -46,8 +46,8 @@ public class PhotoFrustumDetector : MonoBehaviour
     private bool isDetecting;
 
     // * 記錄本次偵測提出凍結要求的物件控制器；狀態由物件自身管理。
-    private readonly HashSet<PhysicsStateController> frozenObjectControllers =
-        new HashSet<PhysicsStateController>();
+    private readonly HashSet<IPhysicsStateControl> frozenObjectControllers =
+        new HashSet<IPhysicsStateControl>();
 
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
     public IReadOnlyCollection<GameObject> RightCandidates => detectedBySide[(int)BoundarySide.Right];
@@ -183,14 +183,22 @@ public class PhotoFrustumDetector : MonoBehaviour
     // * 只解除本 Detector 提出的凍結要求；其他系統仍要求凍結時，物件不會提前解凍。
     public void RestoreDynamicBodies()
     {
-        foreach (PhysicsStateController stateController in frozenObjectControllers)
+        foreach (IPhysicsStateControl stateController in frozenObjectControllers)
         {
-            if (stateController != null)
+            // 介面本身不提供 Unity 的 null 判斷，需確認底層 Component 尚未被 Destroy。
+            Object unityObject = stateController as Object;
+            if (unityObject != null)
                 stateController.RestoreOriginalState(this);
         }
 
         frozenObjectControllers.Clear();
         Physics.SyncTransforms();
+    }
+
+    private void OnDestroy()
+    {
+        // * Capture Source 被移除時，避免留下尚未解除的物件凍結要求。
+        RestoreDynamicBodies();
     }
 
     private bool TryBuildGeometry()
