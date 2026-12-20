@@ -56,5 +56,5 @@
 - GitHub 預設分支：`master`。
 - 查核時 master HEAD：`54c860430adcd7892fdd267d03379e90fc982ccb`。
 - 本次查得：13 個 Open Issues、4 個 Closed Issues。
-- 本次確認 #13 已於 2026-12-20 關閉；#15 仍為 Open。
+- 本次確認 #13 目前為 Closed（GitHub closed_at：2026-12-17；最後更新：2026-12-20）；#15 仍為 Open。
 - 本次只新增 PM 文件，沒有修改任何 Issue 內容、Unity 程式、場景或資產。
