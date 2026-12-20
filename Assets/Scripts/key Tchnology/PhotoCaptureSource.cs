@@ -46,14 +46,22 @@ public class PhotoCaptureSource : MonoBehaviour
         return true;
     }
 
-    public void BeginDetection()
+    public bool BeginDetection()
     {
         if (!ValidateReferences())
-            return;
+            return false;
+
+        // 同一來源尚有偵測工作時，不接受新照片的請求，避免共用候選資料交叉。
+        if (frustumDetector.IsDetecting)
+        {
+            Debug.LogWarning("PhotoCaptureSource：上一輪偵測尚未完成，拒絕新的偵測請求。", this);
+            return false;
+        }
 
         frustumDetector.DetectionCompleted -= HandleDetectionCompleted;
         frustumDetector.DetectionCompleted += HandleDetectionCompleted;
         frustumDetector.RunDetection();
+        return frustumDetector.IsDetecting;
     }
 
     private void HandleDetectionCompleted(bool success)
@@ -70,7 +78,13 @@ public class PhotoCaptureSource : MonoBehaviour
             return true;
 
         sceneCutTest.CutAllDetectedCandidates();
-        return sceneCutTest.GeneratedInsideObjects.Count > 0;
+
+        if (sceneCutTest.GeneratedInsideObjects.Count > 0)
+            return true;
+
+        // 沒有 Inside 結果時清除可能產生的 Outside 暫存，讓來源可以安全重試。
+        sceneCutTest.ClearGeneratedResults();
+        return false;
     }
 
     public System.Collections.Generic.IReadOnlyList<GameObject> GeneratedInsideObjects
