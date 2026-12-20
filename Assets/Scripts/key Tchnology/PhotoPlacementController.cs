@@ -116,6 +116,14 @@ public class PhotoPlacementController : MonoBehaviour
             return false;
         }
 
+        if (activeCaptureSource == null)
+        {
+            Debug.LogError(
+                "無法開始對焦：目前照片沒有有效的 PhotoCaptureSource 指派。",
+                photo);
+            return false;
+        }
+
         activePhoto = photo;
         cameraTransform = cameraReference;
 
@@ -338,6 +346,11 @@ public class PhotoPlacementController : MonoBehaviour
         }
 
         cutRequested = false;
+
+        // 取消時清除本張照片的暫存切割結果，避免下次偵測被上一輪輸出阻擋。
+        if (activeCaptureSource != null)
+            activeCaptureSource.ClearGeneratedResults();
+
         UnsubscribeActiveSource();
         activeCaptureSource = null;
         EndPlacement();
