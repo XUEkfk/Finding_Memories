@@ -72,6 +72,10 @@ public class PhotoSceneGenerator : MonoBehaviour
         newRoot.transform.localRotation = Quaternion.identity;
         newRoot.transform.localScale = Vector3.one;
 
+        // * WorldCopy 必須先在 inactive Root 下完成 Mesh / Collider / Rigidbody 配置，
+        // * 避免 Instantiate 時先將不相容的 Concave Collider 註冊進物理系統。
+        newRoot.SetActive(false);
+
         List<Mesh> copiedMeshes = new List<Mesh>();
 
         try
@@ -107,16 +111,17 @@ public class PhotoSceneGenerator : MonoBehaviour
                 {
                     MeshCollider meshCollider = meshColliders[colliderIndex];
 
+                    Rigidbody attachedBody = meshCollider.attachedRigidbody;
+                    bool hasDynamicBody = attachedBody != null && !attachedBody.isKinematic;
+
+                    // * 先設定 Convex，再指派 Mesh；固定物件維持非凸面碰撞。
+                    if (hasDynamicBody)
+                        meshCollider.convex = true;
+
                     if (meshCollider.gameObject == clone)
                     {
                         meshCollider.sharedMesh = null;
                         meshCollider.sharedMesh = copiedMesh;
-                    }
-
-                    Rigidbody attachedBody = meshCollider.attachedRigidbody;
-                    if (attachedBody != null && !attachedBody.isKinematic)
-                    {
-                        meshCollider.convex = true;
                     }
                 }
 
@@ -136,6 +141,9 @@ public class PhotoSceneGenerator : MonoBehaviour
             // * 保留目前相機座標轉換後的世界位置與旋轉，再解除 B Camera 父子關係。
             // * 後續鏡頭移動或旋轉，不會再帶動已生成的物件。
             newRoot.transform.SetParent(null, true);
+
+            // * 所有 WorldCopy 都完成碰撞器配置後，才啟用整個生成階層。
+            newRoot.SetActive(true);
 
             generatedRootsByPhotoId.Add(photoId, newRoot);
             generatedMeshesByPhotoId.Add(photoId, copiedMeshes);
