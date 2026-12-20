@@ -294,9 +294,6 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
-        // * B Camera 已成功取得副本後，才恢復原始物件的 Dynamic Rigidbody。
-        activeCaptureSource.RestoreDetectedBodies();
-
         // Generator 成功後，才清除玩家持有狀態。
         if (!playerInteraction.ConsumeHeldPhoto(confirmedPhoto))
         {
@@ -309,6 +306,9 @@ public class PhotoPlacementController : MonoBehaviour
             );
             return;
         }
+
+        // * 玩家持有狀態也成功清除後，才還原原始物件的 Dynamic Rigidbody。
+        activeCaptureSource.RestoreDetectedBodies();
 
         // * B Camera 已有獨立 Mesh 副本，成功交接後即可清除 #13 的暫存來源結果。
         activeCaptureSource.ClearGeneratedResults();
