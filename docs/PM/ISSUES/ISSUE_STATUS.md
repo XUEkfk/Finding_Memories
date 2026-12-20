@@ -9,7 +9,7 @@
 
 | Issue | 主題 | 目前判斷 | 管理備註 |
 |---|---|---|---|
-| [#15](https://github.com/XUEkfk/Finding_Memories/issues/15) | B Camera 相機空間幾何複製與呈現 | **下一階段主線** | #13 已於 2026-12-20 關閉；可依 #13 已完成的交接結果繼續 #15。仍需實測複製、投影、材質、遮擋、多照片並存與清理。 |
+| [#15](https://github.com/XUEkfk/Finding_Memories/issues/15) | B Camera 相機空間幾何複製與呈現 | **下一階段主線** | #13 目前為 Closed（GitHub closed_at：2026-12-17；最後更新：2026-12-20）；可依 #13 已完成的交接結果繼續 #15。仍需實測複製、投影、材質、遮擋、多照片並存與清理。 |
 | [#12](https://github.com/XUEkfk/Finding_Memories/issues/12) | 共用 Runtime Mesh Cutting 核心（Inside／Outside） | 核心能力維護 | 保留 Inside／Outside 通用能力；目前 #13 使用 Inside。Issue 仍 Open，不能只憑歷史測試紀錄視為整份核心驗收完成。 |
 | [#20](https://github.com/XUEkfk/Finding_Memories/issues/20) | 核心程式 UML、職責分離與可讀性 | 待重新檢查基準 | Issue 仍以舊分支 `feature/shared-mesh-cutting-core` 與舊 HEAD 作為檢查基準；重啟後需先選定目前有效程式版本，再進行審查。 |
 
