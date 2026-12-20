@@ -38,7 +38,7 @@
 | Issue | 主題 | 關閉日期（GitHub） | 關閉後的正確解讀 |
 |---|---|---|---|
 | [#2](https://github.com/XUEkfk/Finding_Memories/issues/2) | 建立 PM 進度監控與職位交接文件 | 2026-11-18 | PM 文件已建立；本資料夾是後續 Issue 管理的補充。 |
-| [#13](https://github.com/XUEkfk/Finding_Memories/issues/13) | Capture Camera、相機空間幾何擷取 | 2026-12-20 | GitHub 已關閉。使用者先前確認重啟版本的偵測、Inside 切割、相機跟隨及 Render Texture 對齊檢查通過；#15 的 B Camera 呈現仍未因此自動完成。 |
+| [#13](https://github.com/XUEkfk/Finding_Memories/issues/13) | Capture Camera、相機空間幾何擷取 | 2026-12-17 | GitHub 已關閉。使用者確認重啟版本的候選偵測／去重、Inside 切割、自動觸發、結果座標、相機跟隨及 Render Texture 對齊通過；B Camera 呈現獨立由 #15 負責。 |
 | [#21](https://github.com/XUEkfk/Finding_Memories/issues/21) | 從已測試進度重新製作 Capture Camera 流程 | 2026-12-17 | 重啟工作入口 Issue 已關閉；不再將它當成目前 Open 工作項目。 |
 | [#22](https://github.com/XUEkfk/Finding_Memories/issues/22) | Runtime Mesh Cutting 來源模型 Read/Write 問題 | 2026-12-17 | 使用者決定關閉，因目前不重要／不再規劃處理。**不可解讀為所有模型 Read/Write、Exporter 或相關效能問題均已完整驗收。** |
 
@@ -49,7 +49,7 @@
 1. **#15：**移除或更新「#13 未通過前不可開始 #15」的舊狀態說明；#13 現已 Closed。保留尚未完成的 #15 驗收清單。
 2. **#12、#20：**Issue 內仍引用 #21 作為重啟入口，但 #21 已 Closed；需更新為目前實際採用的工作基準與分支。
 3. **#20：**舊檢查基準為 `feature/shared-mesh-cutting-core` @ `51c68b3a3f50b715b1cb69ff713e86d72ea395fc`，不可直接當成目前有效版本。
-4. **#16：**檢查舊版目的地替換、Photo Geometry Data 與 Outside 流程的研究問題是否已被新架構取代。
+4. **#16：**已於 2026-12-20 標記舊版目的地替換研究方向過時；若要繼續研究，需改寫成相機空間複製、投影對齊與多照片資源生命週期。
 5. **#1、#6、#7、#8：**更新較早的 Issue 狀態，確認仍有沒有必要繼續追蹤，以及哪些驗收項目已在目前版本完成。
 6. **#4：**明確維持 Legacy 封存定位；是否關閉由專案負責人決定。
 7. **#14：**保留暫緩狀態，除非目前開發已實際遇到該問題，不要提前擴大工作範圍。
