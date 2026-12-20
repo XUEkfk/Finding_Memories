@@ -294,6 +294,9 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
+        // * B Camera 已成功取得副本後，才恢復原始物件的 Dynamic Rigidbody。
+        activeCaptureSource.RestoreDetectedBodies();
+
         // Generator 成功後，才清除玩家持有狀態。
         if (!playerInteraction.ConsumeHeldPhoto(confirmedPhoto))
         {
@@ -353,9 +356,12 @@ public class PhotoPlacementController : MonoBehaviour
 
         cutRequested = false;
 
-        // 取消時清除本張照片的暫存切割結果，避免下次偵測被上一輪輸出阻擋。
+        // * 取消時也必須還原偵測期間暫時固定的 Rigidbody。
         if (activeCaptureSource != null)
+        {
+            activeCaptureSource.RestoreDetectedBodies();
             activeCaptureSource.ClearGeneratedResults();
+        }
 
         UnsubscribeActiveSource();
         activeCaptureSource = null;
