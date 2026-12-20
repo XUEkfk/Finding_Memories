@@ -179,8 +179,7 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         Transform candidate = filter.transform;
 
         if (photoTransform != null &&
-            (candidate == photoTransform || candidate.IsChildOf(photoTransform) ||
-             photoTransform.IsChildOf(candidate)))
+            (candidate == photoTransform || candidate.IsChildOf(photoTransform)))
             return false;
 
         if (IsUnderExcludedRoot(candidate))
