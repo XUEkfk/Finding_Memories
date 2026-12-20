@@ -98,6 +98,13 @@ public class PhotoSceneGenerator : MonoBehaviour
                 GameObject clone = Instantiate(source, newRoot.transform, false);
                 clone.name = source.name + "_WorldCopy";
 
+                // * #15 副本接收來源物件真正的原始狀態，而不是讀取 #13 暫存物件目前的凍結狀態。
+                // * 原本 Dynamic 的副本在此恢復 Dynamic；原本 Kinematic 的副本維持 Kinematic。
+                PhysicsStateController sourceState = source.GetComponent<PhysicsStateController>();
+                PhysicsStateController cloneState = clone.GetComponent<PhysicsStateController>();
+                if (sourceState != null && cloneState != null)
+                    cloneState.InitializeAsCopy(sourceState.OriginalIsKinematic, false);
+
                 // 複製 Mesh 本體，避免清除 #13 來源時影響生成副本。
                 Mesh copiedMesh = Instantiate(sourceFilter.sharedMesh);
                 copiedMesh.name = sourceFilter.sharedMesh.name + "_WorldCopy";
@@ -112,7 +119,11 @@ public class PhotoSceneGenerator : MonoBehaviour
                     MeshCollider meshCollider = meshColliders[colliderIndex];
 
                     Rigidbody attachedBody = meshCollider.attachedRigidbody;
-                    bool hasDynamicBody = attachedBody != null && !attachedBody.isKinematic;
+                    PhysicsStateController bodyState = attachedBody != null
+                        ? attachedBody.GetComponent<PhysicsStateController>()
+                        : null;
+                    bool hasDynamicBody = attachedBody != null &&
+                        (bodyState != null ? !bodyState.OriginalIsKinematic : !attachedBody.isKinematic);
 
                     // * 先設定 Convex，再指派 Mesh；固定物件維持非凸面碰撞。
                     if (hasDynamicBody)
