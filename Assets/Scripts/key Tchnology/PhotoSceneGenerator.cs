@@ -98,6 +98,15 @@ public class PhotoSceneGenerator : MonoBehaviour
                 Mesh copiedMesh = Instantiate(sourceFilter.sharedMesh);
                 copiedMesh.name = sourceFilter.sharedMesh.name + "_WorldCopy";
                 clone.GetComponent<MeshFilter>().sharedMesh = copiedMesh;
+
+                // * 複製 MeshCollider 的引用，避免 #13 清除來源 Mesh 後碰撞器失效。
+                MeshCollider[] meshColliders = clone.GetComponents<MeshCollider>();
+                for (int colliderIndex = 0; colliderIndex < meshColliders.Length; colliderIndex++)
+                {
+                    meshColliders[colliderIndex].sharedMesh = null;
+                    meshColliders[colliderIndex].sharedMesh = copiedMesh;
+                }
+
                 copiedMeshes.Add(copiedMesh);
 
                 copiedCount++;
