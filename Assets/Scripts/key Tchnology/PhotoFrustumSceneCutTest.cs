@@ -17,6 +17,11 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
     private readonly HashSet<GameObject> candidates = new HashSet<GameObject>();
     private readonly List<GameObject> generatedObjects = new List<GameObject>();
+    private readonly List<GameObject> generatedInsideObjects = new List<GameObject>();
+
+    // * 提供給 #15 的切割結果；內容只包含 Capture Camera 座標系的 Inside 物件。
+    public IReadOnlyList<GameObject> GeneratedInsideObjects => generatedInsideObjects;
+    public PhotoFrustumDetector Detector => frustumDetector;
 
     [ContextMenu("B2 / Cut All Detected Scene Candidates")]
     public void CutAllDetectedCandidates()
@@ -27,9 +32,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return;
         }
 
-        if (frustumDetector == null)
-            frustumDetector = FindFirstObjectByType<PhotoFrustumDetector>();
-
+        // 不可在多 Capture Camera 場景中全域尋找，必須由所屬 PhotoCaptureSource 明確指定。
         if (frustumDetector == null)
         {
             Debug.LogError("Scene Cut 失敗：找不到 PhotoFrustumDetector。", this);
@@ -60,7 +63,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         for (int i = 0; i < worldPlanes.Length; i++)
         {
             if (worldPlanes[i].normal.sqrMagnitude < 0.9f)
-            {
+             {
                 Debug.LogError(
                     "Scene Cut 失敗：四個數學平面尚未建立。請先在 PhotoFrustumDetector 執行 Phase A 偵測。",
                     this);
@@ -171,7 +174,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             }
 
             // * 預覽物件直接掛在 Capture Camera 下，Transform 使用 Identity。
-            CreateResult(
+            GameObject insideObject = CreateResult(
                 source,
                 "Inside_CameraSpace",
                 cutResult.InsideMesh,
@@ -179,7 +182,10 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
                 frustumDetector.CaptureCamera.transform,
                 true);
 
-            insideCount = 1;
+            if (insideObject != null)
+                generatedInsideObjects.Add(insideObject);
+
+            insideCount = insideObject != null ? 1 : 0;
         }
 
         for (int i = 0; i < cutResult.OutsideMeshes.Count; i++)
@@ -195,7 +201,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         return true;
     }
 
-    private void CreateResult(
+    private GameObject CreateResult(
         GameObject source,
         string suffix,
         Mesh mesh,
@@ -204,7 +210,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         bool useIdentityTransform = false)
     {
         if (mesh == null)
-            return;
+            return null;
 
         GameObject result = new GameObject(source.name + "_SceneCut_" + suffix);
         result.transform.SetParent(
@@ -250,6 +256,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         renderer.sortingOrder = sourceRenderer.sortingOrder;
 
         generatedObjects.Add(result);
+        return result;
     }
 
     // * 將來源 Mesh 局部座標轉換成 Capture Camera 局部座標。
@@ -344,6 +351,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         }
 
         generatedObjects.Clear();
+        generatedInsideObjects.Clear();
         Debug.Log("Scene Cut 測試輸出已清除；原始場景物件未受影響。", this);
     }
 }

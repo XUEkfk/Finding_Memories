@@ -20,9 +20,8 @@ public class PhotoPlacementController : MonoBehaviour
     [Header("生成器")]
     [SerializeField] private PhotoSceneGenerator sceneGenerator;
 
-    [Header("照片偵測與切割")]
-    [SerializeField] private PhotoFrustumDetector frustumDetector;
-    [SerializeField] private PhotoFrustumSceneCutTest sceneCutTest;
+    [Header("目前照片的 Capture Camera 來源")]
+    private PhotoCaptureSource activeCaptureSource;
 
     private PlacementState state = PlacementState.Idle;
     private bool cutRequested;
@@ -32,7 +31,6 @@ public class PhotoPlacementController : MonoBehaviour
     private Transform activePhoto;
 
     private PhotoPlacementAnchor currentAnchor;
-    private Vector3 currentHitPoint;
     private bool hasValidTarget;
 
     public event Action<Transform> PlacementConfirmed;
@@ -48,37 +46,54 @@ public class PhotoPlacementController : MonoBehaviour
         if (sceneGenerator == null)
             sceneGenerator = FindFirstObjectByType<PhotoSceneGenerator>();
 
-        // * 偵測器與切割器未在 Inspector 指定時，嘗試從場景取得。
-        if (frustumDetector == null)
-            frustumDetector = FindFirstObjectByType<PhotoFrustumDetector>();
-
-        if (sceneCutTest == null)
-            sceneCutTest = FindFirstObjectByType<PhotoFrustumSceneCutTest>();
-
-        if (frustumDetector != null)
-            frustumDetector.DetectionCompleted += HandleDetectionCompleted;
     }
 
     private void OnDestroy()
     {
-        if (frustumDetector != null)
-            frustumDetector.DetectionCompleted -= HandleDetectionCompleted;
+        UnsubscribeActiveSource();
+    }
+
+    private void UnsubscribeActiveSource()
+    {
+        if (activeCaptureSource != null)
+            activeCaptureSource.DetectionCompleted -= HandleDetectionCompleted;
     }
 
     /// <summary>
     /// 玩家拿起可對焦照片時呼叫：只啟動偵測，不執行切割。
     /// </summary>
-    public void NotifyPhotoPickedUp()
+    public void NotifyPhotoPickedUp(GameObject photo)
     {
         cutRequested = false;
+        UnsubscribeActiveSource();
+        activeCaptureSource = null;
 
-        if (frustumDetector == null)
+        if (photo == null)
         {
-            Debug.LogError("照片偵測未啟動：找不到 PhotoFrustumDetector。", this);
+            Debug.LogError("照片偵測未啟動：照片物件不存在。", this);
             return;
         }
 
-        frustumDetector.RunDetection();
+        PhotoCaptureAssignment assignment =
+            photo.GetComponent<PhotoCaptureAssignment>();
+
+        if (assignment == null || assignment.CaptureSource == null)
+        {
+            Debug.LogError(
+                $"照片「{photo.name}」未指定 PhotoCaptureAssignment 或 PhotoCaptureSource。",
+                photo);
+            return;
+        }
+
+        activeCaptureSource = assignment.CaptureSource;
+        activeCaptureSource.DetectionCompleted += HandleDetectionCompleted;
+
+        if (!activeCaptureSource.BeginDetection())
+        {
+            UnsubscribeActiveSource();
+            activeCaptureSource = null;
+            Debug.LogError("照片偵測未啟動：來源無法接受新的偵測工作。", photo);
+        }
     }
 
     private void Update()
@@ -107,11 +122,18 @@ public class PhotoPlacementController : MonoBehaviour
             return false;
         }
 
+        if (activeCaptureSource == null)
+        {
+            Debug.LogError(
+                "無法開始對焦：目前照片沒有有效的 PhotoCaptureSource 指派。",
+                photo);
+            return false;
+        }
+
         activePhoto = photo;
         cameraTransform = cameraReference;
 
         currentAnchor = null;
-        currentHitPoint = Vector3.zero;
         hasValidTarget = false;
 
         state = PlacementState.Placing;
@@ -125,19 +147,20 @@ public class PhotoPlacementController : MonoBehaviour
 
     private void RequestCutForAimMode()
     {
-        if (frustumDetector == null || sceneCutTest == null)
+        if (activeCaptureSource == null)
         {
-            Debug.LogError("照片對焦切割未啟動：找不到 PhotoFrustumDetector 或 PhotoFrustumSceneCutTest。", this);
+            Debug.LogError("照片對焦切割未啟動：目前照片沒有有效的 PhotoCaptureSource。", this);
             return;
         }
 
-        if (frustumDetector.HasDetectionResult)
+        if (activeCaptureSource.HasDetectionResult)
         {
-            sceneCutTest.CutAllDetectedCandidates();
+            if (!activeCaptureSource.TryCutDetectedCandidates())
+                Debug.LogError("照片對焦切割失敗：來源未能產生 Inside 結果。", this);
             return;
         }
 
-        if (frustumDetector.IsDetecting)
+        if (activeCaptureSource.IsDetecting)
         {
             cutRequested = true;
             return;
@@ -159,8 +182,11 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
-        if (state == PlacementState.Placing && sceneCutTest != null)
-            sceneCutTest.CutAllDetectedCandidates();
+        if (state == PlacementState.Placing && activeCaptureSource != null)
+        {
+            if (!activeCaptureSource.TryCutDetectedCandidates())
+                Debug.LogError("照片偵測完成，但切割未能產生 Inside 結果。", this);
+        }
     }
 
     /// <summary>
@@ -194,7 +220,6 @@ public class PhotoPlacementController : MonoBehaviour
             if (anchor != null)
             {
                 currentAnchor = anchor;
-                currentHitPoint = hit.point;
                 hasValidTarget = true;
             }
         }
@@ -209,8 +234,7 @@ public class PhotoPlacementController : MonoBehaviour
 
     /// <summary>
     /// 確認照片生成。
-    /// 照片本身不會移動。
-    /// 生成位置使用 Ray 命中點，方向使用玩家水平面向。
+    /// Anchor 只驗證瞄準位置是否有效，不參與切割結果的座標定位。
     /// </summary>
     public void ConfirmPlacement()
     {
@@ -246,27 +270,17 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
-        // 取得玩家目前水平面向，排除相機上下俯仰。
-        Vector3 horizontalForward = cameraTransform.forward;
-        horizontalForward.y = 0f;
+        Transform confirmedPhoto = activePhoto;
 
-        if (horizontalForward.sqrMagnitude < 0.001f)
+        // * #13 → #15：將 Capture Camera 座標系的 Inside 結果複製到玩家 B Camera。
+        if (activeCaptureSource == null)
         {
-            Debug.LogWarning("無法取得有效的水平面向。", this);
+            Debug.LogError("找不到目前照片的 PhotoCaptureSource，無法取得切割結果。", this);
             return;
         }
 
-        horizontalForward.Normalize();
-
-        Quaternion playerFacingRotation =
-            Quaternion.LookRotation(horizontalForward, Vector3.up);
-
-        Transform confirmedPhoto = activePhoto;
-
-        // 使用 Ray 命中點生成，不移動照片。
-        bool generated = sceneGenerator.TryGenerate(
-            currentHitPoint,
-            playerFacingRotation,
+        bool generated = sceneGenerator.TryGenerateCutResults(
+            activeCaptureSource.GeneratedInsideObjects,
             cameraTransform,
             confirmedPhoto
         );
@@ -283,20 +297,28 @@ public class PhotoPlacementController : MonoBehaviour
         // Generator 成功後，才清除玩家持有狀態。
         if (!playerInteraction.ConsumeHeldPhoto(confirmedPhoto))
         {
+            // * 玩家持有狀態未能清除時，回滾本次 B Camera 副本，避免留下無法重試的結果。
+            sceneGenerator.RemoveGeneratedScene(confirmedPhoto);
+
             Debug.LogError(
-                "物件已生成，但清除玩家持有狀態失敗。",
+                "物件已生成，但清除玩家持有狀態失敗；已回滾本次 B Camera 副本。",
                 this
             );
             return;
         }
 
+        // * B Camera 已有獨立 Mesh 副本，成功交接後即可清除 #13 的暫存來源結果。
+        activeCaptureSource.ClearGeneratedResults();
+
         // 只有成功生成後才刪除照片。
         Destroy(confirmedPhoto.gameObject);
 
+        UnsubscribeActiveSource();
+        activeCaptureSource = null;
         EndPlacement();
 
         Debug.Log(
-            "照片生成成功！生成位置使用 Ray 命中點，照片已刪除。",
+            "照片生成成功！切割結果已複製到 B Camera，照片已刪除。",
             this
         );
 
@@ -329,12 +351,20 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
+        cutRequested = false;
+
+        // 取消時清除本張照片的暫存切割結果，避免下次偵測被上一輪輸出阻擋。
+        if (activeCaptureSource != null)
+            activeCaptureSource.ClearGeneratedResults();
+
+        UnsubscribeActiveSource();
+        activeCaptureSource = null;
         EndPlacement();
         Debug.Log("取消對焦，照片已返回 HoldPosition。", this);
     }
 
     /// <summary>
-    /// 結束對焦並清除目前的 Ray 命中資料。
+    /// 結束對焦並清除目前的有效目標資料。
     /// MouseController 不會被停用，鏡頭 Look 全程保持啟用。
     /// </summary>
     private void EndPlacement()
@@ -342,7 +372,6 @@ public class PhotoPlacementController : MonoBehaviour
         activePhoto = null;
         cameraTransform = null;
         currentAnchor = null;
-        currentHitPoint = Vector3.zero;
         hasValidTarget = false;
 
         state = PlacementState.Idle;
