@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 84503306}
   - component: {fileID: 84503305}
+  - component: {fileID: 84503307}
   m_Layer: 0
   m_Name: PhotoReference (1)
   m_TagString: Untagged
@@ -169,6 +170,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &84503307
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 84503304}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 746d0ffa020238c46b24e0cd3f419deb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PhotoCaptureSource
+  captureCamera: {fileID: 1742281260}
+  frustumDetector: {fileID: 84503305}
+  sceneCutTest: {fileID: 1976301573}
 --- !u!1 &95316934
 GameObject:
   m_ObjectHideFlags: 0
@@ -179,6 +195,7 @@ GameObject:
   m_Component:
   - component: {fileID: 95316936}
   - component: {fileID: 95316935}
+  - component: {fileID: 95316937}
   m_Layer: 0
   m_Name: PhotoReference
   m_TagString: Untagged
@@ -219,6 +236,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &95316937
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 95316934}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 746d0ffa020238c46b24e0cd3f419deb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PhotoCaptureSource
+  captureCamera: {fileID: 221688926}
+  frustumDetector: {fileID: 95316935}
+  sceneCutTest: {fileID: 8246047663200175979}
 --- !u!1 &115736575
 GameObject:
   m_ObjectHideFlags: 0
@@ -3729,6 +3761,7 @@ GameObject:
   - component: {fileID: 1058731691}
   - component: {fileID: 1058731690}
   - component: {fileID: 1058731688}
+  - component: {fileID: 1058731695}
   m_Layer: 0
   m_Name: TestPhoto 2
   m_TagString: Untagged
@@ -3871,6 +3904,19 @@ Transform:
   - {fileID: 1742055581}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+--- !u!114 &1058731695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1058731687}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd0e0b46489ad5d4589eaf1d3321d0dc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PhotoCaptureAssignment
+  captureSource: {fileID: 95316937}
 --- !u!1 &1070516013
 GameObject:
   m_ObjectHideFlags: 0
@@ -5383,6 +5429,7 @@ GameObject:
   - component: {fileID: 1379562335}
   - component: {fileID: 1379562334}
   - component: {fileID: 1379562333}
+  - component: {fileID: 1379562339}
   m_Layer: 0
   m_Name: TestPhoto 3
   m_TagString: Untagged
@@ -5525,6 +5572,19 @@ Transform:
   - {fileID: 1787299943}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+--- !u!114 &1379562339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1379562332}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd0e0b46489ad5d4589eaf1d3321d0dc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PhotoCaptureAssignment
+  captureSource: {fileID: 84503307}
 --- !u!1 &1384552662
 GameObject:
   m_ObjectHideFlags: 0
@@ -6583,6 +6643,7 @@ GameObject:
   - component: {fileID: 1652822875}
   - component: {fileID: 1652822874}
   - component: {fileID: 1652822873}
+  - component: {fileID: 1652822882}
   m_Layer: 0
   m_Name: player
   m_TagString: Untagged
@@ -6788,6 +6849,23 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1652822871}
   m_Mesh: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1652822882
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1652822871}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da210f8542043e84e958847728bbf672, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PhotoPlacementController
+  rayDistance: 10
+  placementLayerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  sceneGenerator: {fileID: 0}
 --- !u!1 &1660252903
 GameObject:
   m_ObjectHideFlags: 0
