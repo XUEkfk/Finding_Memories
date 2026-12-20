@@ -143,8 +143,8 @@ public class PhotoSceneGenerator : MonoBehaviour
 
             if (copiedCount == 0)
             {
-                Debug.LogError("PhotoSceneGenerator：沒有成功複製任何切割結果。", this);
-                Destroy(newRoot);
+                    Debug.LogError("PhotoSceneGenerator：沒有成功複製任何切割結果。", this);
+                    Destroy(newRoot);
                 DestroyCopiedMeshes(copiedMeshes);
                 return false;
             }
