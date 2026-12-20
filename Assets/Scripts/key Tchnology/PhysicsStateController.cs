@@ -24,13 +24,9 @@ public class PhysicsStateController : MonoBehaviour, IPhysicsStateControl
 
     private void Awake()
     {
+        // 原始狀態在每一輪「第一個凍結要求」到達時擷取，
+        // 避免物件在遊戲過程中改變物理狀態後，仍還原成 Awake 時的舊狀態。
         CacheRigidbody();
-
-        if (!hasOriginalState && targetRigidbody != null)
-        {
-            originalIsKinematic = targetRigidbody.isKinematic;
-            hasOriginalState = true;
-        }
     }
 
     private void CacheRigidbody()
@@ -54,7 +50,8 @@ public class PhysicsStateController : MonoBehaviour, IPhysicsStateControl
         if (targetRigidbody == null)
             return;
 
-        if (!hasOriginalState)
+        // 第一個要求者負責擷取本輪狀態；後續要求者不能覆蓋這份快照。
+        if (freezeRequesters.Count == 0)
         {
             originalIsKinematic = targetRigidbody.isKinematic;
             hasOriginalState = true;
