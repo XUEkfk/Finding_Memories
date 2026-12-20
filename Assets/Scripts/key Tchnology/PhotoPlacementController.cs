@@ -356,11 +356,11 @@ public class PhotoPlacementController : MonoBehaviour
 
         cutRequested = false;
 
-        // * 取消時也必須還原偵測期間暫時固定的 Rigidbody。
+        // * 取消對焦只還原偵測期間暫時固定的 Rigidbody。
+        // * 保留 #13 的切割結果，讓照片下次進入對焦時仍可使用。
         if (activeCaptureSource != null)
         {
             activeCaptureSource.RestoreDetectedBodies();
-            activeCaptureSource.ClearGeneratedResults();
         }
 
         UnsubscribeActiveSource();
