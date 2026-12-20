@@ -363,10 +363,10 @@ public class PhotoPlacementController : MonoBehaviour
             activeCaptureSource.RestoreDetectedBodies();
         }
 
-        UnsubscribeActiveSource();
-        activeCaptureSource = null;
+        // * 保留 activeCaptureSource 與事件訂閱；照片仍持有同一份偵測／切割結果，
+        // * 下次進入對焦時可直接重用，不需要重新執行 Capture Camera 偵測。
         EndPlacement();
-        Debug.Log("取消對焦，照片已返回 HoldPosition。", this);
+        Debug.Log("取消對焦，照片已返回 HoldPosition；Capture Source 與切割結果保留。", this);
     }
 
     /// <summary>
