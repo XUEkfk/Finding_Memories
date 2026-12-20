@@ -164,7 +164,7 @@ public class PhotoFrustumDetector : MonoBehaviour
                 continue;
 
             // * 確保物件自身有狀態控制器；控制器負責保存與還原自己的原始狀態。
-            PhysicsStateController stateController =
+            IPhysicsStateControl stateController =
                 body.GetComponent<PhysicsStateController>();
 
             if (stateController == null)
