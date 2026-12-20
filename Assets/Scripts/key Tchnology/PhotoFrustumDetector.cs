@@ -45,9 +45,9 @@ public class PhotoFrustumDetector : MonoBehaviour
 
     private bool isDetecting;
 
-    // * 記錄偵測前的 Rigidbody 狀態，等 B Camera 生成成功後再還原。
-    private readonly Dictionary<Rigidbody, bool> originalKinematicStates =
-        new Dictionary<Rigidbody, bool>();
+    // * 記錄本次偵測提出凍結要求的物件控制器；狀態由物件自身管理。
+    private readonly HashSet<PhysicsStateController> frozenObjectControllers =
+        new HashSet<PhysicsStateController>();
 
     public IReadOnlyCollection<GameObject> LeftCandidates => detectedBySide[(int)BoundarySide.Left];
     public IReadOnlyCollection<GameObject> RightCandidates => detectedBySide[(int)BoundarySide.Right];
@@ -137,7 +137,7 @@ public class PhotoFrustumDetector : MonoBehaviour
         DetectionCompleted?.Invoke(true);
     }
 
-    // * 偵測前先固定視錐範圍內、原本由 Dynamic Rigidbody 驅動的物件。
+    // * 偵測前先要求視錐範圍內的物件控制器暫時凍結自身 Rigidbody。
     private void SetVisibleDynamicBodiesKinematic()
     {
         if (captureCamera == null)
@@ -149,7 +149,7 @@ public class PhotoFrustumDetector : MonoBehaviour
         for (int i = 0; i < bodies.Length; i++)
         {
             Rigidbody body = bodies[i];
-            if (body == null || body.isKinematic)
+            if (body == null)
                 continue;
 
             if ((detectableLayers.value & (1 << body.gameObject.layer)) == 0)
@@ -163,25 +163,33 @@ public class PhotoFrustumDetector : MonoBehaviour
                 !GeometryUtility.TestPlanesAABB(cameraPlanes, bodyRenderer.bounds))
                 continue;
 
-            if (!originalKinematicStates.ContainsKey(body))
-                originalKinematicStates.Add(body, body.isKinematic);
+            // * 確保物件自身有狀態控制器；控制器負責保存與還原自己的原始狀態。
+            PhysicsStateController stateController =
+                body.GetComponent<PhysicsStateController>();
 
-            body.isKinematic = true;
+            if (stateController == null)
+                stateController = body.gameObject.AddComponent<PhysicsStateController>();
+
+            if (stateController.OriginalIsKinematic)
+                continue;
+
+            stateController.FreezeTemporarily(this);
+            frozenObjectControllers.Add(stateController);
         }
 
         Physics.SyncTransforms();
     }
 
-    // * B Camera 生成成功或流程取消時，還原偵測前的 Rigidbody 狀態。
+    // * 只解除本 Detector 提出的凍結要求；其他系統仍要求凍結時，物件不會提前解凍。
     public void RestoreDynamicBodies()
     {
-        foreach (KeyValuePair<Rigidbody, bool> entry in originalKinematicStates)
+        foreach (PhysicsStateController stateController in frozenObjectControllers)
         {
-            if (entry.Key != null)
-                entry.Key.isKinematic = entry.Value;
+            if (stateController != null)
+                stateController.RestoreOriginalState(this);
         }
 
-        originalKinematicStates.Clear();
+        frozenObjectControllers.Clear();
         Physics.SyncTransforms();
     }
 
