@@ -212,6 +212,12 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         GameObject result = Instantiate(source, stagingRoot.transform, true);
         result.name = source.name + "_SceneCut_" + suffix;
 
+        // * #13 暫存副本繼承來源的原始物理狀態，但維持偵測期間的凍結狀態。
+        PhysicsStateController sourceState = source.GetComponent<PhysicsStateController>();
+        PhysicsStateController resultState = result.GetComponent<PhysicsStateController>();
+        if (sourceState != null && resultState != null)
+            resultState.InitializeAsCopy(sourceState.OriginalIsKinematic, true);
+
         // * 只替換複製物件的切割 Mesh，不動來源物件。
         MeshFilter filter = result.GetComponent<MeshFilter>();
         if (filter == null)
@@ -231,7 +237,11 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             MeshCollider meshCollider = meshColliders[i];
 
             Rigidbody attachedBody = meshCollider.attachedRigidbody;
-            bool hasDynamicBody = attachedBody != null && !attachedBody.isKinematic;
+            PhysicsStateController bodyState = attachedBody != null
+                ? attachedBody.GetComponent<PhysicsStateController>()
+                : null;
+            bool hasDynamicBody = attachedBody != null &&
+                (bodyState != null ? !bodyState.OriginalIsKinematic : !attachedBody.isKinematic);
 
             // * 先設定 Convex，再指派 Mesh，確保啟用物理前完成碰撞器配置。
             if (hasDynamicBody)
