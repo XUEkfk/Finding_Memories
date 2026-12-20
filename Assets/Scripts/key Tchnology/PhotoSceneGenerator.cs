@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 將 #13 在 Capture Camera 座標系產生的 Inside 切割結果，
-/// 複製到玩家 B Camera 底下。
+/// 複製到玩家 B Camera 當下瞄準的位置，生成後獨立留在世界座標。
 /// </summary>
 public class PhotoSceneGenerator : MonoBehaviour
 {
@@ -14,7 +14,7 @@ public class PhotoSceneGenerator : MonoBehaviour
         new Dictionary<int, List<Mesh>>();
 
     /// <summary>
-    /// 將 #13 的 Inside 結果複製到 B Camera。
+    /// 將 #13 的 Inside 結果複製到 B Camera 當下的位置。
     /// 副本保留來源相對於 Capture Camera 的 Local Transform。
     /// </summary>
     public bool TryGenerateCutResults(
@@ -66,7 +66,7 @@ public class PhotoSceneGenerator : MonoBehaviour
             return false;
         }
 
-        GameObject newRoot = new GameObject("Generated Cut Results - B Camera");
+        GameObject newRoot = new GameObject("Generated Cut Results - World");
         newRoot.transform.SetParent(targetCamera, false);
         newRoot.transform.localPosition = Vector3.zero;
         newRoot.transform.localRotation = Quaternion.identity;
@@ -92,11 +92,11 @@ public class PhotoSceneGenerator : MonoBehaviour
 
                 // false：保留來源相對於 Capture Camera 的 Local Transform。
                 GameObject clone = Instantiate(source, newRoot.transform, false);
-                clone.name = source.name + "_B_Camera";
+                clone.name = source.name + "_WorldCopy";
 
-                // 複製 Mesh 本體，避免清除 #13 來源時影響 B Camera 副本。
+                // 複製 Mesh 本體，避免清除 #13 來源時影響生成副本。
                 Mesh copiedMesh = Instantiate(sourceFilter.sharedMesh);
-                copiedMesh.name = sourceFilter.sharedMesh.name + "_B_CameraCopy";
+                copiedMesh.name = sourceFilter.sharedMesh.name + "_WorldCopy";
                 clone.GetComponent<MeshFilter>().sharedMesh = copiedMesh;
                 copiedMeshes.Add(copiedMesh);
 
@@ -111,11 +111,15 @@ public class PhotoSceneGenerator : MonoBehaviour
                 return false;
             }
 
+            // * 保留目前相機座標轉換後的世界位置與旋轉，再解除 B Camera 父子關係。
+            // * 後續鏡頭移動或旋轉，不會再帶動已生成的物件。
+            newRoot.transform.SetParent(null, true);
+
             generatedRootsByPhotoId.Add(photoId, newRoot);
             generatedMeshesByPhotoId.Add(photoId, copiedMeshes);
 
             Debug.Log(
-                $"PhotoSceneGenerator：已將 {copiedCount} 個 Inside 結果複製到 B Camera「{targetCamera.name}」底下。",
+                $"PhotoSceneGenerator：已將 {copiedCount} 個 Inside 結果生成於 B Camera「{targetCamera.name}」當下的位置，並解除相機父子關係。",
                 this
             );
             return true;
@@ -130,7 +134,7 @@ public class PhotoSceneGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 移除指定照片生成的 B Camera 結果，保留其他照片。
+    /// 移除指定照片生成的結果，保留其他照片。
     /// 必須在來源照片尚未 Destroy 時呼叫。
     /// </summary>
     public bool RemoveGeneratedScene(Transform sourcePhoto)
