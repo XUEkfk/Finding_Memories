@@ -20,6 +20,10 @@ public class PhotoPlacementController : MonoBehaviour
     [Header("生成器")]
     [SerializeField] private PhotoSceneGenerator sceneGenerator;
 
+    // * #15 A 端場景切割準備器；目前只測試與暫存，不提交場景變更。
+    [Header("Issue #15 / A 端場景切割")]
+    [SerializeField] private PhotoPlacementSceneCutter sceneCutter;
+
     [Header("目前照片的 Capture Camera 來源")]
     private PhotoCaptureSource activeCaptureSource;
 
@@ -46,6 +50,9 @@ public class PhotoPlacementController : MonoBehaviour
         if (sceneGenerator == null)
             sceneGenerator = FindFirstObjectByType<PhotoSceneGenerator>();
 
+        // * Inspector 未指定時，自動尋找 #15 場景切割準備器。
+        if (sceneCutter == null)
+            sceneCutter = FindFirstObjectByType<PhotoPlacementSceneCutter>();
     }
 
     private void OnDestroy()
@@ -57,6 +64,48 @@ public class PhotoPlacementController : MonoBehaviour
     {
         if (activeCaptureSource != null)
             activeCaptureSource.DetectionCompleted -= HandleDetectionCompleted;
+    }
+
+    /// <summary>
+    /// Issue #15 測試入口：在 Play Mode 且照片正在對焦時，
+    /// 只準備 A 場景切割結果，不刪除或替換任何原始物件。
+    /// </summary>
+    [ContextMenu("Issue 15 / Prepare Destination Cut (Test Only)")]
+    private void PrepareDestinationCutForTest()
+    {
+        if (!IsPlacing || activePhoto == null || cameraTransform == null)
+        {
+            Debug.LogWarning("請先拿起照片並進入對焦模式，再執行 #15 測試。", this);
+            return;
+        }
+
+        if (activeCaptureSource == null || activeCaptureSource.CaptureCamera == null)
+        {
+            Debug.LogError("目前照片沒有有效的 Capture Camera，無法建立 A 端虛擬視錐。", this);
+            return;
+        }
+
+        if (sceneCutter == null)
+        {
+            Debug.LogError("找不到 PhotoPlacementSceneCutter，請確認場景中已新增並指派。", this);
+            return;
+        }
+
+        sceneCutter.TryPrepare(
+            activeCaptureSource.CaptureCamera,
+            cameraTransform,
+            activePhoto
+        );
+    }
+
+    /// <summary>
+    /// 清除 #15 測試產生的暫存 Mesh，不影響場景原始物件。
+    /// </summary>
+    [ContextMenu("Issue 15 / Clear Prepared Destination Cut")]
+    private void ClearPreparedDestinationCutForTest()
+    {
+        if (sceneCutter != null)
+            sceneCutter.ClearPreparedResults();
     }
 
     /// <summary>
