@@ -212,14 +212,16 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         if (mesh == null)
             return null;
 
-        // * 複製完整來源物件，而不是建立只有 MeshFilter / MeshRenderer 的空物件。
-        // * Instantiate 會保留來源 GameObject 上的 Collider、Rigidbody、自訂 Script、
-        // * 其他 Component，以及來源物件底下的子物件階層。
-        GameObject result = Instantiate(source);
+        // * 先在 inactive staging parent 底下複製，避免 Instantiate 時
+        // * Dynamic Rigidbody 與來源 Concave MeshCollider 先被物理系統註冊。
+        Transform targetParent = resultParent != null ? resultParent : source.transform.parent;
+        GameObject stagingRoot = new GameObject(source.name + "_Cut_Staging");
+        stagingRoot.transform.SetParent(targetParent, false);
+        stagingRoot.SetActive(false);
+
+        // * 完整保留來源 Component 與子物件階層；此時結果仍不會啟用物理碰撞。
+        GameObject result = Instantiate(source, stagingRoot.transform, false);
         result.name = source.name + "_SceneCut_" + suffix;
-        result.transform.SetParent(
-            resultParent != null ? resultParent : source.transform.parent,
-            false);
 
         if (useIdentityTransform)
         {
@@ -252,17 +254,18 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         {
             MeshCollider meshCollider = meshColliders[i];
 
+            Rigidbody attachedBody = meshCollider.attachedRigidbody;
+            bool hasDynamicBody = attachedBody != null && !attachedBody.isKinematic;
+
+            // * 先設定 Convex，再指派 Mesh，確保啟用物理前完成碰撞器配置。
+            if (hasDynamicBody)
+                meshCollider.convex = true;
+
             // 根物件使用切割後的 Mesh；子物件的碰撞網格維持來源設定。
             if (meshCollider.gameObject == result)
             {
                 meshCollider.sharedMesh = null;
                 meshCollider.sharedMesh = mesh;
-            }
-
-            Rigidbody attachedBody = meshCollider.attachedRigidbody;
-            if (attachedBody != null && !attachedBody.isKinematic)
-            {
-                meshCollider.convex = true;
             }
         }
         Material[] sourceMaterials = sourceRenderer.sharedMaterials;
@@ -285,6 +288,10 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         renderer.reflectionProbeUsage = sourceRenderer.reflectionProbeUsage;
         renderer.sortingLayerID = sourceRenderer.sortingLayerID;
         renderer.sortingOrder = sourceRenderer.sortingOrder;
+
+        // * staging parent 與正式 parent 使用相同座標基準；設定完成後再移出 staging。
+        result.transform.SetParent(targetParent, false);
+        Destroy(stagingRoot);
 
         generatedObjects.Add(result);
         return result;
