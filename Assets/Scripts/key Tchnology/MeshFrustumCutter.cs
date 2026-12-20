@@ -29,7 +29,7 @@ public sealed class MeshFrustumCutResult
 public static class MeshFrustumCutter
 {
     private const float Epsilon = 0.00001f;
-    private static readonly string[] PlaneNames = { "Left", "Right", "Top", "Bottom" };
+    private static readonly string[] PlaneNames = { "Left", "Right", "Top", "Bottom", "Near", "Far" };
 
     /// <summary>
     /// 依 Left、Right、Top、Bottom 順序切割來源 Mesh。
@@ -59,9 +59,9 @@ public static class MeshFrustumCutter
             return false;
         }
 
-        if (worldPlanes == null || worldPlanes.Length != 4)
+        if (worldPlanes == null || (worldPlanes.Length != 4 && worldPlanes.Length != 6))
         {
-            error = "必須依序提供 Left、Right、Top、Bottom 四個世界座標平面。";
+            error = "必須提供四個側面平面，或依序提供 Left、Right、Top、Bottom、Near、Far 六個世界座標平面。";
             return false;
         }
 
