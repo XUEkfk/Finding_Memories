@@ -100,6 +100,5 @@ public class PhysicsStateController : MonoBehaviour, IPhysicsStateControl
             return;
 
         targetRigidbody.isKinematic = originalIsKinematic;
-        Physics.SyncTransforms();
     }
 }
