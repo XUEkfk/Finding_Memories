@@ -212,7 +212,11 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         if (mesh == null)
             return null;
 
-        GameObject result = new GameObject(source.name + "_SceneCut_" + suffix);
+        // * 複製完整來源物件，而不是建立只有 MeshFilter / MeshRenderer 的空物件。
+        // * Instantiate 會保留來源 GameObject 上的 Collider、Rigidbody、自訂 Script、
+        // * 其他 Component，以及來源物件底下的子物件階層。
+        GameObject result = Instantiate(source);
+        result.name = source.name + "_SceneCut_" + suffix;
         result.transform.SetParent(
             resultParent != null ? resultParent : source.transform.parent,
             false);
@@ -230,10 +234,24 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             result.transform.localScale = source.transform.localScale;
         }
 
-        MeshFilter filter = result.AddComponent<MeshFilter>();
+        // * 只替換複製物件的切割 Mesh，不動來源物件。
+        MeshFilter filter = result.GetComponent<MeshFilter>();
+        if (filter == null)
+            filter = result.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
 
-        MeshRenderer renderer = result.AddComponent<MeshRenderer>();
+        MeshRenderer renderer = result.GetComponent<MeshRenderer>();
+        if (renderer == null)
+            renderer = result.AddComponent<MeshRenderer>();
+
+        // * 若來源有 MeshCollider，讓碰撞網格同步使用切割後的 Mesh。
+        // * 其他 Collider（Box / Sphere / Capsule 等）保留原本設定。 
+        MeshCollider[] meshColliders = result.GetComponents<MeshCollider>();
+        for (int i = 0; i < meshColliders.Length; i++)
+        {
+            meshColliders[i].sharedMesh = null;
+            meshColliders[i].sharedMesh = mesh;
+        }
         Material[] sourceMaterials = sourceRenderer.sharedMaterials;
         Material[] outputMaterials = new Material[mesh.subMeshCount];
 
