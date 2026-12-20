@@ -21,6 +21,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
 
     // * 提供給 #15 的切割結果；內容只包含 Capture Camera 座標系的 Inside 物件。
     public IReadOnlyList<GameObject> GeneratedInsideObjects => generatedInsideObjects;
+    public PhotoFrustumDetector Detector => frustumDetector;
 
     [ContextMenu("B2 / Cut All Detected Scene Candidates")]
     public void CutAllDetectedCandidates()
