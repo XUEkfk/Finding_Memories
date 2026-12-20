@@ -43,6 +43,14 @@ public class PhotoCaptureSource : MonoBehaviour
             return false;
         }
 
+        if (sceneCutTest.Detector != frustumDetector)
+        {
+            Debug.LogError(
+                "PhotoCaptureSource：SceneCutTest 與 Detector 未指向同一組偵測器。",
+                this);
+            return false;
+        }
+
         return true;
     }
 
