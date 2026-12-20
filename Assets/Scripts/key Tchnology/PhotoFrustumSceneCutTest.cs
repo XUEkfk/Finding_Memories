@@ -31,9 +31,7 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             return;
         }
 
-        if (frustumDetector == null)
-            frustumDetector = FindFirstObjectByType<PhotoFrustumDetector>();
-
+        // 不可在多 Capture Camera 場景中全域尋找，必須由所屬 PhotoCaptureSource 明確指定。
         if (frustumDetector == null)
         {
             Debug.LogError("Scene Cut 失敗：找不到 PhotoFrustumDetector。", this);
