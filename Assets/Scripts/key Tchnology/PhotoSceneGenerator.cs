@@ -100,8 +100,8 @@ public class PhotoSceneGenerator : MonoBehaviour
 
                 // * #15 副本接收來源物件真正的原始狀態，而不是讀取 #13 暫存物件目前的凍結狀態。
                 // * 原本 Dynamic 的副本在此恢復 Dynamic；原本 Kinematic 的副本維持 Kinematic。
-                PhysicsStateController sourceState = source.GetComponent<PhysicsStateController>();
-                PhysicsStateController cloneState = clone.GetComponent<PhysicsStateController>();
+                IPhysicsStateControl sourceState = source.GetComponent<PhysicsStateController>();
+                IPhysicsStateControl cloneState = clone.GetComponent<PhysicsStateController>();
                 if (sourceState != null && cloneState != null)
                     cloneState.InitializeAsCopy(sourceState.OriginalIsKinematic, false);
 
@@ -119,7 +119,7 @@ public class PhotoSceneGenerator : MonoBehaviour
                     MeshCollider meshCollider = meshColliders[colliderIndex];
 
                     Rigidbody attachedBody = meshCollider.attachedRigidbody;
-                    PhysicsStateController bodyState = attachedBody != null
+                    IPhysicsStateControl bodyState = attachedBody != null
                         ? attachedBody.GetComponent<PhysicsStateController>()
                         : null;
                     bool hasDynamicBody = attachedBody != null &&
