@@ -31,7 +31,7 @@
 | [#7](https://github.com/XUEkfk/Finding_Memories/issues/7) | 鏡頭自動回正與互動 Ray 偵測 | 待重新確認 | 基礎功能曾由使用者回報正常，但距離、遮擋、多目標及完整輸入情境未全數驗收。 |
 | [#8](https://github.com/XUEkfk/Finding_Memories/issues/8) | DOLLHOUSE 居家場景素材 | 待確認資產整合 | 已確認選用素材；匯入後相容性、場景配置與美術驗收仍未記錄。 |
 | [#14](https://github.com/XUEkfk/Finding_Memories/issues/14) | 複雜外部模型切割破圖與材質異常 | 暫緩 | Issue 原定待核心技術成熟後再處理；不應在沒有排程決策時擅自擴大支援範圍。 |
-| [#16](https://github.com/XUEkfk/Finding_Memories/issues/16) | 動態照片擷取與目的地替換待研究問題 | **需重新整理／部分過時** | 內容仍引用舊版目的地替換、Outside 切割及 Photo Geometry Data 職責；目前架構已改為相機空間複製，需逐項判斷哪些研究問題仍成立。 |
+| [#16](https://github.com/XUEkfk/Finding_Memories/issues/16) | 舊版目的地替換研究問題彙整 | **Legacy／待改寫研究範圍** | 已於 2026-12-20 加註：原目的地視錐、Outside 切割及原始 Mesh 替換方案已被相機空間複製取代；僅投影對齊、多物件管理、材質／Component 支援等研究仍可能有價值。 |
 
 ## 2. 已 Closed Issues
 
