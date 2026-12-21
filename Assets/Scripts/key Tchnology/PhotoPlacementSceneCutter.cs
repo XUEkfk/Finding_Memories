@@ -19,6 +19,7 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
     {
         public MeshFilter sourceFilter;
         public MeshRenderer sourceRenderer;
+        public MeshCollider sourceCollider; // * 保留來源 MeshCollider 設定
         public CandidateResult result;
         public bool sourceWasActive;
         public readonly List<Mesh> outsideMeshes = new List<Mesh>();
@@ -117,6 +118,7 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
             {
                 sourceFilter = filter,
                 sourceRenderer = meshRenderer,
+                sourceCollider = filter.GetComponent<MeshCollider>(), // * MeshCollider 與 MeshFilter 位於同一物件
                 sourceWasActive = filter.gameObject.activeSelf
             };
 
@@ -174,7 +176,7 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
 
     /// <summary>
     /// 依 Outside Mesh 建立尚未啟用的替換物件。
-    /// 目前替換範圍限定 MeshFilter、MeshRenderer 與材質，不複製互動腳本。
+    /// 複製 MeshFilter、MeshRenderer、材質及來源 MeshCollider 設定，不複製互動腳本。
     /// </summary>
     public bool TryCreateReplacementObjects(out string error)
     {
@@ -271,7 +273,28 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
             return null;
         }
 
+        // * 來源有 MeshCollider 時，讓新碰撞體使用相同的 Outside Mesh。
+        if (staged.sourceCollider != null)
+        {
+            MeshCollider targetCollider = replacement.AddComponent<MeshCollider>();
+            CopyMeshColliderSettings(staged.sourceCollider, targetCollider, outsideMesh);
+        }
+
         return replacement;
+    }
+
+    // * 複製來源 MeshCollider 設定，並將碰撞網格換成切割後的 Outside Mesh。
+    private void CopyMeshColliderSettings(
+        MeshCollider source,
+        MeshCollider target,
+        Mesh outsideMesh)
+    {
+        target.sharedMaterial = source.sharedMaterial;
+        target.convex = source.convex;
+        target.isTrigger = source.isTrigger;
+        target.cookingOptions = source.cookingOptions;
+        target.contactOffset = source.contactOffset;
+        target.sharedMesh = outsideMesh;
     }
 
     private bool CopyRendererSettings(
