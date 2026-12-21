@@ -1,6 +1,6 @@
 # Finding Memories｜專案狀態總覽（PM）
 
-> 基準日期：2026-11-12  
+> 基準日期：2026-12-21（含 Issue #15 最新驗收與合併紀錄）  
 > Repository：`XUEkfk/Finding_Memories`（Private）  
 > 預設分支：`master`  
 > 本文件是 PM 狀態快照；每次完成 Issue、合併 PR、重大修正或驗收後更新。
@@ -38,6 +38,49 @@
 | 阻塞 | 因外部依賴或未解決問題無法繼續 |
 
 **注意：Commit 不等於測試；測試不等於驗收。**
+
+## 2026-12-21 最新進度：Issue #15 已完成並合併
+
+> 本節為目前最新狀態。下方較早日期的狀態表是歷史快照，不應覆蓋本節的最新驗收結論。
+
+### Issue #15 — A 場景視錐切割、外部保留與照片幾何置換
+
+- 狀態：**Closed（Completed）**
+- Unity 驗收日期：2026-12-21
+- 程式合併：PR #25 已合併至 `master`。
+- Merge commit：`be3653a031df86bd747ab96fed3056daf7d7a753`
+- 實作分支：`feature/issue15-destination-frustum-replacement`
+
+| 驗收項目 | 結果 | 說明 |
+|---|---|---|
+| A 場景視錐分類 | 完成 | 可辨識視錐內、外及跨越邊界物件 |
+| A 場景外部保留 | 完成 | 完全位於視錐外的物件保留 |
+| A 場景內部移除 | 完成 | 完全位於視錐內的物件移除 |
+| 邊界幾何切割 | 完成 | 跨界物件切割並保留視錐外部分 |
+| B Inside 幾何取得 | 完成 | 取得照片對應的 B 端 Inside 幾何 |
+| B 幾何置換至 A | 完成 | 生成於 A 場景世界座標，不依附玩家相機 |
+| 交易式替換 | 完成 | 整合 Prepare／Commit／Rollback |
+| 材質處理 | 完成 | 保留原材質，支援 Inspector 備用材質 |
+| MeshCollider | 完成 | 保留主要設定 |
+| Rigidbody | 完成 | 暫時凍結與恢復問題已處理 |
+| 取消對焦清理 | 完成 | 清除暫存 Inside／Outside 副本，避免重複物件 |
+
+**Unity 實測結果：** A 端切割與保留、B 端幾何準備及置換、材質顯示、MeshCollider、Rigidbody 狀態恢復，以及取消對焦後暫存副本清理均已由開發者實際測試確認正常。
+
+**已知限制：** 切割邊界仍可能出現接縫。此限制已由開發者確認不影響目前功能與體驗，接受為非阻擋視覺瑕疵，不影響 #15 結案。
+
+### #12／#13／#15 模組狀態
+
+- **#12 Mesh Cutting Core：** 共用 Runtime Mesh Cutting 核心，提供 Inside／Outside 幾何切割結果。
+- **#13 Source Capture：** B 場景擷取與 Inside 幾何取得，已關閉。
+- **#15 Scene Fusion：** A 場景視錐切割、Outside 保留、Inside 移除、B 幾何置換、交易式提交／回復，已完成並關閉。
+
+### 合併紀錄
+
+- PR #25：`feat: complete Issue #15 destination scene fusion`
+- 15 commits，15 個變更檔案。
+- 比較結果：實作分支相對合併前 master 為 ahead 15、behind 0；PR 最終狀態為 clean，無檔案衝突。
+- 合併方式：Merge commit，未使用 force push 或覆寫 master。
 
 ## 4. 目前進度
 
