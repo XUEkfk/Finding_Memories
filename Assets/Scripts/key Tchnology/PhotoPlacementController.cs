@@ -412,10 +412,14 @@ public class PhotoPlacementController : MonoBehaviour
         cutRequested = false;
 
         if (activeCaptureSource != null)
+        {
+            // * 先解除原始物件的暫時凍結，再清除對焦時建立的 Inside / Outside 副本。
             activeCaptureSource.RestoreDetectedBodies();
+            activeCaptureSource.ClearGeneratedResults();
+        }
 
         EndPlacement();
-        Debug.Log("取消對焦，照片已返回 HoldPosition；Capture Source 與切割結果保留。", this);
+        Debug.Log("取消對焦，照片已返回 HoldPosition；原始物件物理狀態已還原，暫存切割副本已清除。", this);
     }
 
     private void EndPlacement()
