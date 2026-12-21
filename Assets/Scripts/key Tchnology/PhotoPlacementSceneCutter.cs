@@ -214,7 +214,7 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
                         return false;
                     }
 
-                    GameObject replacement = CreateReplacementObject(staged, outsideMesh);
+                    GameObject replacement = CreateReplacementObject(staged, outsideMesh, out error);
                     if (replacement == null)
                     {
                         error = "建立 Outside 替換物件失敗。";
@@ -245,8 +245,9 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         }
     }
 
-    private GameObject CreateReplacementObject(StagedObject staged, Mesh outsideMesh)
+    private GameObject CreateReplacementObject(StagedObject staged, Mesh outsideMesh, out string error)
     {
+        error = null;
         GameObject sourceObject = staged.sourceFilter.gameObject;
         GameObject replacement = new GameObject(sourceObject.name + "_Outside");
 
