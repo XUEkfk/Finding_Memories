@@ -1,55 +1,66 @@
 # Finding Memories｜專案狀態總覽（PM）
 
-> 基準日期：2026-12-21（含 Issue #15 最新驗收與合併紀錄）  
+> 基準日期：2026-12-21（GitHub 即時狀態核對）  
 > Repository：`XUEkfk/Finding_Memories`（Private）  
 > 預設分支：`master`  
-> 本文件是 PM 狀態快照；每次完成 Issue、合併 PR、重大修正或驗收後更新。
+> 本文件記錄已確認的專案狀態；未經 Unity 實測的項目不得標記為已驗收。
 
 ## 1. 專案定位
 
 第一人稱 3D 解謎遊戲原型。玩家透過照片與當前場景進行空間對位；確認對位後，照片中的物品以完整 3D 物件形式出現在現在。核心概念是「過去的物品重新回到現在」。
 
-目前優先驗證核心互動機制，不以完成完整商業遊戲為目標。
+目前優先驗證核心互動機制與可維護性，不以完成完整商業遊戲為目標。
 
-## 2. Repository 基線
+## 2. 技術環境與管理基線
 
 - Unity：6000.3.17f1
 - URP：17.3.0
 - Input System：1.19.0
 - 預設分支：`master`
-- 目前已查得分支：
-  - `master`
-  - `docs/project-documentation`
-  - `feature/first-person-camera-controls`
-  - 本 PM 文件工作分支：`docs/pm-project-management`
-- 已查得 Issue：#1、#2
-- 截至本快照，尚未查得已建立的 Pull Request。
+- 工作流程：`Issue → Branch → Commit → Pull Request → Review → Merge`
+- 本次文件更新分支：`docs/pm-status-sync-2026-12-21`
+- 本次查核：目前沒有 Open Pull Request。
+- 本次查核：目前共有 6 個 Open Issues（詳見第 5 節）。
 
-## 3. 狀態定義
+**狀態原則：Commit 不等於測試；測試不等於驗收。GitHub Issue 狀態、開發者實測回報與程式差異必須分開記錄。**
 
-| 狀態 | 定義 |
-|---|---|
-| 已提交 | Git 中已有對應 Commit |
-| 已修正（待驗證） | 程式或資產已有修改，但尚無足夠測試證據 |
-| 已測試 | 有明確測試方式與結果紀錄 |
-| 已驗收 | 符合 Issue 驗收條件，PM/負責人確認 |
-| 進行中 | 工作正在實作或整理 |
-| 待處理 | 尚未開始或等待依賴項目 |
-| 阻塞 | 因外部依賴或未解決問題無法繼續 |
+## 3. 核心玩法技術架構
 
-**注意：Commit 不等於測試；測試不等於驗收。**
+### 3.1 核心流程
 
-## 2026-12-21 最新進度：Issue #15 已完成並合併
+1. B／來源場景：Capture Camera 偵測照片視錐範圍，取得 Inside 幾何。
+2. 共用切割核心：提供 Runtime Mesh Cutting，支援 Inside／Outside 幾何結果。
+3. A／目的地場景：依玩家當前放置視角切割場景。
+4. A 場景完全位於視錐外的物件保留；完全位於視錐內的物件移除；跨界物件切割並保留外部部分。
+5. 將照片取得的 B Inside 幾何生成於 A 場景世界座標，完成區域置換。
+6. 以 Prepare／Commit／Rollback 管理替換流程，避免準備失敗時先破壞原場景。
 
-> 本節為目前最新狀態。下方較早日期的狀態表是歷史快照，不應覆蓋本節的最新驗收結論。
+### 3.2 模組責任
 
-### Issue #15 — A 場景視錐切割、外部保留與照片幾何置換
+| Issue | 模組責任 | GitHub 狀態 |
+|---|---|---|
+| #12 | 共用 Runtime Mesh Cutting 核心，提供 Inside／Outside 切割結果 | Open |
+| #13 | B 端來源擷取與 Inside 幾何取得 | Closed / Completed |
+| #15 | A 端視錐切割、Outside 保留、Inside 移除、B 幾何置換與交易式提交 | Closed / Completed |
 
-- 狀態：**Closed（Completed）**
-- Unity 驗收日期：2026-12-21
-- 程式合併：PR #25 已合併至 `master`。
-- Merge commit：`be3653a031df86bd747ab96fed3056daf7d7a753`
-- 實作分支：`feature/issue15-destination-frustum-replacement`
+注意：#13、#15 的功能完成，不代表 #12 的核心整理、API 契約、資源生命週期與測試工作自動完成。
+
+## 4. 已完成且已合併的核心工作
+
+### 4.1 Issue #13 — B 端來源擷取
+
+- 狀態：Closed（Completed）。
+- 已完成 B 場景 Capture Camera 偵測與 Inside 幾何取得。
+- 以 GitHub Issue 狀態及既有專案驗收紀錄為依據。
+- Issue：[ #13 — Capture Camera、相機空間幾何擷取 ](https://github.com/XUEkfk/Finding_Memories/issues/13)
+
+### 4.2 Issue #15 — A／B 場景幾何置換
+
+- 狀態：Closed（Completed）。
+- Unity 驗收日期：2026-12-21。
+- 實作分支：`feature/issue15-destination-frustum-replacement`。
+- PR #25 已合併至 `master`。
+- 實作 Merge commit：`be3653a031df86bd747ab96fed3056daf7d7a753`。
 
 | 驗收項目 | 結果 | 說明 |
 |---|---|---|
@@ -65,92 +76,75 @@
 | Rigidbody | 完成 | 暫時凍結與恢復問題已處理 |
 | 取消對焦清理 | 完成 | 清除暫存 Inside／Outside 副本，避免重複物件 |
 
-**Unity 實測結果：** A 端切割與保留、B 端幾何準備及置換、材質顯示、MeshCollider、Rigidbody 狀態恢復，以及取消對焦後暫存副本清理均已由開發者實際測試確認正常。
+**Unity 實測回報：** A 端切割與保留、B 端幾何準備及置換、材質顯示、MeshCollider、Rigidbody 狀態恢復，以及取消對焦後暫存副本清理均已由開發者實際測試確認正常。
 
-**已知限制：** 切割邊界仍可能出現接縫。此限制已由開發者確認不影響目前功能與體驗，接受為非阻擋視覺瑕疵，不影響 #15 結案。
+**已知限制：** 切割邊界仍可能出現接縫。開發者確認目前不影響功能與體驗，接受為非阻擋視覺瑕疵。
 
-### #12／#13／#15 模組狀態
+### 4.3 合併紀錄
 
-- **#12 Mesh Cutting Core：** 共用 Runtime Mesh Cutting 核心，提供 Inside／Outside 幾何切割結果。
-- **#13 Source Capture：** B 場景擷取與 Inside 幾何取得，已關閉。
-- **#15 Scene Fusion：** A 場景視錐切割、Outside 保留、Inside 移除、B 幾何置換、交易式提交／回復，已完成並關閉。
+- PR #25：Issue #15 實作，15 commits、15 個變更檔案，無衝突並已合併。
+- PR #26：將 PM 狀態文件更新移植至最新 master 後合併，避免直接合併落後過多的舊文件分支。
+- PR #26 Merge commit／查核時 master HEAD：`4316d36eb8cc5a69ce5c555332305bfe3c005612`。
+- Issue #15 實作分支相對 master：ahead 0、behind 3、total commits 0、無檔案差異；實作內容已整合。
 
-### 合併紀錄
+## 5. 目前 GitHub Issue 狀態
 
-- PR #25：`feat: complete Issue #15 destination scene fusion`
-- 15 commits，15 個變更檔案。
-- 比較結果：實作分支相對合併前 master 為 ahead 15、behind 0；PR 最終狀態為 clean，無檔案衝突。
-- 合併方式：Merge commit，未使用 force push 或覆寫 master。
+### 5.1 Open — 尚待處理
 
-## 4. 目前進度
-
-### 4.1 玩家第一人稱控制（Issue #1）
-
-Issue：[ #1 — 完成 Player 第一人稱移動與視角控制 ](https://github.com/XUEkfk/Finding_Memories/issues/1)
-
-| 項目 | 狀態 | 證據／說明 |
+| Issue | 標題／工作 | PM 判定與下一步 |
 |---|---|---|
-| 整理 Player 移動程式 | 已提交／待驗證 | 最新 Commit 涉及 Player 控制與場景引用 |
-| PlayerMouseAttack 改名 MouseController | 已提交 | Commit 歷史包含改名與 GUID 保留 |
-| 滑鼠與手把 Look 輸入 | 已提交／待驗證 | `0ed9dfc` |
-| MouseController 連接 Cinemachine | 已提交／待驗證 | Commit 歷史包含接線修改 |
-| Cursor 鎖定 | 已提交／待驗證 | Commit `00a8de2` |
-| 移動方向依照相機方向 | 已提交／待驗證 | Commit `d579711` |
-| Pan 範圍改為 -90 至 90、Wrap 關閉 | 已提交／待驗證 | 最新 Commit `3e8c377` |
-| Pan 自動回正 | 已提交／待驗證 | 最新場景差異顯示 Recentering Enabled |
-| WASD 實際移動 | 待驗證 | 需 Play Mode 測試 |
-| 滑鼠視角邊界行為 | 待驗證 | 需確認到達限制時不跳轉、不穿越 |
-| 手把右搖桿視角 | 待驗證 | 需接實際控制器測試 |
-| 角色碰撞與移動穩定性 | 待驗證 | 需測試地板、牆面與斜面 |
-| Console 無新增錯誤 | 待驗證 | 需提供最新測試結果 |
+| [#12](https://github.com/XUEkfk/Finding_Memories/issues/12) | 共用 Runtime Mesh Cutting 核心（Inside／Outside） | 已被 #13／#15 使用；仍需盤點正式 API、切割結果契約、資源所有權、錯誤處理與測試 |
+| [#14](https://github.com/XUEkfk/Finding_Memories/issues/14) | 複雜外部匯入模型切割後破圖與材質異常 | 已知外部模型相容性風險；依優先級延後，不能宣告已解決 |
+| [#16](https://github.com/XUEkfk/Finding_Memories/issues/16) | 動態照片擷取與目的地替換技術問題彙整 | 技術研究追蹤；對照目前 #13／#15 實作，標記已解決、仍未知及不再適用項目 |
+| [#20](https://github.com/XUEkfk/Finding_Memories/issues/20) | 核心程式 UML、職責分離與可讀性審查 | 以目前已合併 master 的有效程式為基準重新檢視 |
+| [#24](https://github.com/XUEkfk/Finding_Memories/issues/24) | PR 物件切割複製後停止 Play Mode 出現 MissingReferenceException | Bug 尚未關閉；需取得可重現步驟、Console 堆疊與觸發條件後定位 |
+| [#8](https://github.com/XUEkfk/Finding_Memories/issues/8) | 居家場景素材 DOLLHOUSE - FREE - Modular Low Poly Interiors | 素材已選定，但匯入、URP 相容性、Prefab／材質與場景整合仍未驗收 |
 
-PM 判定：Issue #1 保持 Open。已有多項修改提交，但目前缺少完整驗收證據，不能關閉。
+### 5.2 Closed — 已關閉
 
-### 4.2 PM 文件與職位交接（Issue #2）
+| Issue | 標題／工作 | GitHub 狀態 |
+|---|---|---|
+| [#1](https://github.com/XUEkfk/Finding_Memories/issues/1) | Player 第一人稱移動與視角控制 | Closed / Completed |
+| [#2](https://github.com/XUEkfk/Finding_Memories/issues/2) | PM 進度監控與職位交接文件 | Closed / Completed |
+| [#11](https://github.com/XUEkfk/Finding_Memories/issues/11) | 照片擺放範圍與合法性驗證 | Closed / Duplicate |
+| [#13](https://github.com/XUEkfk/Finding_Memories/issues/13) | Capture Camera、相機空間幾何擷取 | Closed / Completed |
+| [#15](https://github.com/XUEkfk/Finding_Memories/issues/15) | A 場景視錐切割與照片幾何置換 | Closed / Completed |
+| [#21](https://github.com/XUEkfk/Finding_Memories/issues/21) | 舊追蹤事項 | Closed |
+| [#22](https://github.com/XUEkfk/Finding_Memories/issues/22) | 舊追蹤事項 | Closed |
 
-Issue：[ #2 — 建立專案進度監控與職位交接文件 ](https://github.com/XUEkfk/Finding_Memories/issues/2)
+Issue 關閉狀態以 GitHub 為準；若 Issue 內仍有未勾選項目，需依實際關閉原因與後續工作判斷，不可自行推定每個勾選項都已完成。
 
-- 狀態：進行中。
-- 工作分支：`docs/pm-project-management`。
-- 本次範圍：只新增 PM 文件，不修改 Unity 程式或場景。
-- 驗收：三份 PM 文件完成、內容核對、建立 PR；不直接合併 master。
+## 6. 目前風險與限制
 
-## 5. 已知風險與待確認
+1. #12 核心模組仍開啟；場景功能已可運作，但需要確認共用核心的長期維護品質。
+2. #24 的 MissingReferenceException 尚未完成根因定位與回歸驗收。
+3. #14 外部匯入模型相容性問題仍未解決，不能把一般測試模型成功切割等同於所有模型均支援。
+4. 切割邊界可能出現接縫；目前接受為非阻擋瑕疵，後續視視覺品質需求另行處理。
+5. #16 研究內容需隨 #13／#15 已完成的實作更新，避免保留過時假設。
+6. 本次查核僅確認 GitHub Issue、PR、分支差異及文件；沒有重新執行 Unity 編譯或 Play Mode。
 
-1. 第一人稱視角邊界與 Cinemachine Pan/Tilt 行為仍需實機測試。
-2. Pan Recentering 已在場景設定中啟用；需要確認是否符合玩家操作預期，避免使用者停止輸入後鏡頭自行回正造成不適。
-3. MouseController 的 InputAction 啟用／停用生命週期需要確認，避免與其他 Player Input 管理方式互相干擾。
-4. 場景中仍可見 InteractHandler、Inventory 等元件引用；其是否為當前原型必要依賴，需由程式負責人盤點，不能僅憑存在就判定錯誤。
-5. Issue #1 的既有勾選與最新程式提交尚未完整對齊，需補上測試結果。
-6. `docs/project-documentation` 相較 `master` 落後 11 個 Commit（本次查核結果）；不可將該分支視為最新狀態來源。
+## 7. 建議工作順序
 
-## 6. 下一步工作順序
+### P0 — Bug 定位與核心品質
+- #24：重現停止 Play Mode 時的 MissingReferenceException，確認物件銷毀、事件回呼、暫存 Mesh／Collider 或引用生命週期。
+- #12：盤點 Mesh Cutting Core 的輸入輸出契約、例外情況、Mesh 資源釋放責任及測試覆蓋。
 
-### P0 — 程式負責人
-- 檢查 MouseController 與 CinemachinePanTilt 實際連接。
-- 測試 Pan/Tilt 到達最大角度時的行為，確認不會 Wrap 或瞬間跳轉。
-- 測試 Recentering 是否應保留。
-- 測試滑鼠、手把右搖桿、WASD、碰撞。
-- 對照 Issue #1 更新實際完成項目與測試證據。
+### P1 — 架構與技術文件
+- #20：依目前 master 程式重新檢視 UML、類別職責與依賴方向。
+- #16：逐項核對研究問題與已完成實作，更新仍未知的技術風險。
 
-### P1 — PM
-- 追蹤 Issue #1 的驗收證據。
-- 審查 Issue #2 文件 PR。
-- 維護 Issue、Branch、Commit、PR 對照紀錄。
-- 發現無 Issue 的新問題時，先確認範圍再建立追蹤項目。
+### P2 — 美術資產整合與相容性
+- #8：確認素材匯入、URP 材質、Prefab 與場景整合。
+- #14：以明確測試模型與重現案例處理複雜外部模型問題。
 
-### P2 — 原型後續
-- 玩家控制穩定後，依原型計畫建立最小測試空間、已知 3D 物件與參照照片。
-- 再進入照片操作、對位判定與 3D 物件呈現，不提前擴張功能。
+## 8. PM 更新規則
 
-## 7. PM 更新規則
-
-每次更新狀態時記錄：
-- 日期與對應 Issue。
-- 修改的 Branch、Commit、PR。
+每次更新至少記錄：
+- 日期與 Issue 編號。
+- Branch、Commit SHA、PR。
 - 變更檔案與實際影響。
-- 測試環境、測試步驟、測試結果。
-- 尚未測試或未通過的項目。
+- 測試環境、步驟、結果。
+- 尚未測試、未通過及已知限制。
 - 負責職位與下一步。
 
 不得只以「已完成」「已修好」作為狀態描述，必須附上可追溯證據。
