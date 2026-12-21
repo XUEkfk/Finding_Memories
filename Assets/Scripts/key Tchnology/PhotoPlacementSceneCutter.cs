@@ -25,6 +25,9 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         public readonly List<GameObject> replacementObjects = new List<GameObject>();
     }
 
+    [Header("替換物件材質")]
+    [SerializeField] private Material fallbackMaterial; // * 原物件缺少材質時使用的共用材質
+
     [Header("候選物件篩選")]
     [SerializeField] private LayerMask candidateLayers = ~0;
     [SerializeField] private Transform[] excludedRoots;
@@ -260,16 +263,24 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         filter.sharedMesh = outsideMesh;
 
         MeshRenderer renderer = replacement.AddComponent<MeshRenderer>();
-        CopyRendererSettings(staged.sourceRenderer, renderer, outsideMesh.subMeshCount);
+        if (!CopyRendererSettings(staged.sourceRenderer, renderer, outsideMesh.subMeshCount, out string materialError)) // *
+        {
+            error = materialError;
+            Destroy(replacement);
+            return null;
+        }
 
         return replacement;
     }
 
-    private void CopyRendererSettings(
+    private bool CopyRendererSettings(
         MeshRenderer source,
         MeshRenderer target,
-        int targetSubMeshCount)
+        int targetSubMeshCount,
+        out string error) // *
     {
+        error = null;
+
         target.shadowCastingMode = source.shadowCastingMode;
         target.receiveShadows = source.receiveShadows;
         target.lightProbeUsage = source.lightProbeUsage;
@@ -288,13 +299,27 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
 
         for (int i = 0; i < targetMaterials.Length; i++)
         {
-            if (i < sourceMaterials.Length)
+            // * 優先保留來源相同索引的材質。
+            if (i < sourceMaterials.Length && sourceMaterials[i] != null)
+            {
                 targetMaterials[i] = sourceMaterials[i];
-            else if (sourceMaterials.Length > 0)
-                targetMaterials[i] = sourceMaterials[0];
+            }
+            // * 來源缺少材質時，使用 Inspector 指定的共用材質。
+            else if (fallbackMaterial != null)
+            {
+                targetMaterials[i] = fallbackMaterial;
+            }
+            else
+            {
+                error =
+                    $"物件「{source.name}」的材質槽 {i} 沒有有效材質，" +
+                    "而 PhotoPlacementSceneCutter 尚未指定 Fallback Material。";
+                return false;
+            }
         }
 
         target.sharedMaterials = targetMaterials;
+        return true;
     }
 
     /// <summary>
