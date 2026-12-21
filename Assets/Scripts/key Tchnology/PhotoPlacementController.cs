@@ -20,7 +20,6 @@ public class PhotoPlacementController : MonoBehaviour
     [Header("生成器")]
     [SerializeField] private PhotoSceneGenerator sceneGenerator;
 
-    // * #15 A 端場景切割準備器；目前只測試與暫存，不提交場景變更。
     [Header("Issue #15 / A 端場景切割")]
     [SerializeField] private PhotoPlacementSceneCutter sceneCutter;
 
@@ -46,11 +45,9 @@ public class PhotoPlacementController : MonoBehaviour
     {
         playerInteraction = GetComponent<PlayerInteraction>();
 
-        // Inspector 未指定時，自動尋找場景中的 Generator。
         if (sceneGenerator == null)
             sceneGenerator = FindFirstObjectByType<PhotoSceneGenerator>();
 
-        // * Inspector 未指定時，自動尋找 #15 場景切割準備器。
         if (sceneCutter == null)
             sceneCutter = FindFirstObjectByType<PhotoPlacementSceneCutter>();
     }
@@ -66,10 +63,6 @@ public class PhotoPlacementController : MonoBehaviour
             activeCaptureSource.DetectionCompleted -= HandleDetectionCompleted;
     }
 
-    /// <summary>
-    /// Issue #15 測試入口：在 Play Mode 且照片正在對焦時，
-    /// 只準備 A 場景切割結果，不刪除或替換任何原始物件。
-    /// </summary>
     [ContextMenu("Issue 15 / Prepare Destination Cut (Test Only)")]
     private void PrepareDestinationCutForTest()
     {
@@ -98,9 +91,6 @@ public class PhotoPlacementController : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// 清除 #15 測試產生的暫存 Mesh，不影響場景原始物件。
-    /// </summary>
     [ContextMenu("Issue 15 / Clear Prepared Destination Cut")]
     private void ClearPreparedDestinationCutForTest()
     {
@@ -108,9 +98,6 @@ public class PhotoPlacementController : MonoBehaviour
             sceneCutter.ClearPreparedResults();
     }
 
-    /// <summary>
-    /// 玩家拿起可對焦照片時呼叫：只啟動偵測，不執行切割。
-    /// </summary>
     public void NotifyPhotoPickedUp(GameObject photo)
     {
         cutRequested = false;
@@ -153,10 +140,6 @@ public class PhotoPlacementController : MonoBehaviour
         UpdatePlacementTarget();
     }
 
-    /// <summary>
-    /// 開始對焦。
-    /// 照片維持在 FocusPosition，不會被 Anchor 移動。
-    /// </summary>
     public bool BeginPlacement(Transform photo, Transform cameraReference)
     {
         if (IsPlacing)
@@ -186,8 +169,6 @@ public class PhotoPlacementController : MonoBehaviour
         hasValidTarget = false;
 
         state = PlacementState.Placing;
-
-        // * 進入對焦模式才要求切割；若偵測尚未完成，等完成事件再執行。
         RequestCutForAimMode();
 
         Debug.Log("進入照片對焦模式，可以轉動鏡頭尋找生成區域。", this);
@@ -238,10 +219,6 @@ public class PhotoPlacementController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 每幀從相機中心向前發射 Ray。
-    /// 只有命中 PhotoPlacementAnchor 才是有效生成位置。
-    /// </summary>
     private void UpdatePlacementTarget()
     {
         hasValidTarget = false;
@@ -251,7 +228,6 @@ public class PhotoPlacementController : MonoBehaviour
             return;
 
         Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
-        
 
         bool hitSomething = Physics.Raycast(
             ray,
@@ -273,7 +249,6 @@ public class PhotoPlacementController : MonoBehaviour
             }
         }
 
-        // Scene 視窗除錯線：綠色代表有效區域，紅色代表無效。
         Debug.DrawRay(
             ray.origin,
             ray.direction * rayDistance,
@@ -282,15 +257,15 @@ public class PhotoPlacementController : MonoBehaviour
     }
 
     /// <summary>
-    /// 確認照片生成。
-    /// Anchor 只驗證瞄準位置是否有效，不參與切割結果的座標定位。
+    /// #15 交易協調器：
+    /// A Outside 替換物件與 B Inside 生成物件都準備完成後才提交。
+    /// 任一步驟失敗，回復 A 原物件並清除 B 暫存結果。
     /// </summary>
     public void ConfirmPlacement()
     {
         if (!IsPlacing || activePhoto == null)
             return;
 
-        // 確認前重新計算 Ray，避免使用上一幀的命中位置。
         UpdatePlacementTarget();
 
         if (!hasValidTarget || currentAnchor == null)
@@ -305,13 +280,12 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
-        if (sceneGenerator == null)
+        if (sceneGenerator == null || sceneCutter == null)
         {
-            Debug.LogError("找不到 PhotoSceneGenerator。", this);
+            Debug.LogError("找不到 PhotoSceneGenerator 或 PhotoPlacementSceneCutter。", this);
             return;
         }
 
-        // 確認玩家仍持有正在對焦的照片。
         if (playerInteraction.HeldObject != activePhoto.gameObject ||
             !playerInteraction.IsAiming)
         {
@@ -319,50 +293,87 @@ public class PhotoPlacementController : MonoBehaviour
             return;
         }
 
-        Transform confirmedPhoto = activePhoto;
-
-        // * #13 → #15：將 Capture Camera 座標系的 Inside 結果複製到玩家 B Camera。
-        if (activeCaptureSource == null)
+        if (activeCaptureSource == null || activeCaptureSource.CaptureCamera == null)
         {
-            Debug.LogError("找不到目前照片的 PhotoCaptureSource，無法取得切割結果。", this);
+            Debug.LogError("找不到目前照片的 Capture Source 或 Capture Camera。", this);
             return;
         }
 
-        bool generated = sceneGenerator.TryGenerateCutResults(
+        Transform confirmedPhoto = activePhoto;
+        PhotoSceneGenerator.PreparedGeneration preparedB = null;
+        bool aCommitStarted = false;
+
+        // Phase 1：依目前照片來源與玩家相機，準備 A 端 Outside 結果。
+        if (!sceneCutter.TryPrepare(
+            activeCaptureSource.CaptureCamera,
+            cameraTransform,
+            confirmedPhoto))
+        {
+            Debug.LogError("Phase 1 失敗：A 場景切割準備未完成，原場景保持不變。", this);
+            return;
+        }
+
+        if (!sceneCutter.TryCreateReplacementObjects(out string aPrepareError))
+        {
+            sceneCutter.ClearPreparedResults();
+            Debug.LogError("Phase 1 失敗：建立 A Outside 替換物件失敗。" + aPrepareError, this);
+            return;
+        }
+
+        // Phase 2：建立 B Inside 世界座標副本，但先保持 inactive。
+        if (!sceneGenerator.TryPrepareCutResults(
             activeCaptureSource.GeneratedInsideObjects,
             cameraTransform,
-            confirmedPhoto
-        );
-
-        if (!generated)
+            confirmedPhoto,
+            out preparedB,
+            out string bPrepareError))
         {
-            Debug.LogWarning(
-                "生成失敗，照片保留在 FocusPosition，可以重新瞄準。",
-                this
-            );
+            sceneCutter.ClearPreparedResults();
+            Debug.LogError("Phase 2 失敗：B Inside 幾何準備失敗。" + bPrepareError, this);
             return;
         }
 
-        // Generator 成功後，才清除玩家持有狀態。
+        // Phase 3：先切換 A，再啟用 B；任何失敗都回復 A。
+        if (!sceneCutter.BeginCommit(out string aCommitError))
+        {
+            sceneGenerator.RollbackPreparedGeneration(preparedB);
+            sceneCutter.ClearPreparedResults();
+            Debug.LogError("Phase 3 失敗：A 場景提交失敗。" + aCommitError, this);
+            return;
+        }
+
+        aCommitStarted = true;
+
+        if (!sceneGenerator.CommitPreparedGeneration(preparedB, out string bCommitError))
+        {
+            sceneCutter.RollbackCommit();
+            sceneGenerator.RollbackPreparedGeneration(preparedB);
+            sceneCutter.ClearPreparedResults();
+            Debug.LogError(
+                "Phase 3 失敗：B 場景提交失敗，已回復 A 原始物件。" + bCommitError,
+                this);
+            return;
+        }
+
+        // 所有幾何已提交後，才消耗玩家持有照片。
         if (!playerInteraction.ConsumeHeldPhoto(confirmedPhoto))
         {
-            // * 玩家持有狀態未能清除時，回滾本次 B Camera 副本，避免留下無法重試的結果。
-            sceneGenerator.RemoveGeneratedScene(confirmedPhoto);
-
+            sceneGenerator.RollbackPreparedGeneration(preparedB);
+            sceneCutter.RollbackCommit();
+            sceneCutter.ClearPreparedResults();
             Debug.LogError(
-                "物件已生成，但清除玩家持有狀態失敗；已回滾本次 B Camera 副本。",
-                this
-            );
+                "照片持有狀態清除失敗，已回復 A 原始物件並移除 B 生成結果。",
+                this);
             return;
         }
 
-        // * 玩家持有狀態也成功清除後，才還原原始物件的 Dynamic Rigidbody。
-        activeCaptureSource.RestoreDetectedBodies();
+        // Consume 成功後，完成 A 原物件清理；此後不再執行回復。
+        sceneCutter.CompleteCommit();
+        aCommitStarted = false;
 
-        // * B Camera 已有獨立 Mesh 副本，成功交接後即可清除 #13 的暫存來源結果。
+        activeCaptureSource.RestoreDetectedBodies();
         activeCaptureSource.ClearGeneratedResults();
 
-        // 只有成功生成後才刪除照片。
         Destroy(confirmedPhoto.gameObject);
 
         UnsubscribeActiveSource();
@@ -370,16 +381,12 @@ public class PhotoPlacementController : MonoBehaviour
         EndPlacement();
 
         Debug.Log(
-            "照片生成成功！切割結果已複製到 B Camera，照片已刪除。",
-            this
-        );
+            "Issue #15 場景置換提交成功：A Outside 已保留、A Inside 已移除，B Inside 已放入世界座標。",
+            this);
 
         PlacementConfirmed?.Invoke(confirmedPhoto);
     }
 
-    /// <summary>
-    /// 取消對焦，將照片恢復到 HoldPosition。
-    /// </summary>
     public void CancelPlacement()
     {
         if (!IsPlacing)
@@ -398,37 +405,25 @@ public class PhotoPlacementController : MonoBehaviour
         {
             Debug.LogError(
                 "照片無法返回 HoldPosition，保留目前對焦狀態。",
-                this
-            );
+                this);
             return;
         }
 
         cutRequested = false;
 
-        // * 取消對焦只還原偵測期間暫時固定的 Rigidbody。
-        // * 保留 #13 的切割結果，讓照片下次進入對焦時仍可使用。
         if (activeCaptureSource != null)
-        {
             activeCaptureSource.RestoreDetectedBodies();
-        }
 
-        // * 保留 activeCaptureSource 與事件訂閱；照片仍持有同一份偵測／切割結果，
-        // * 下次進入對焦時可直接重用，不需要重新執行 Capture Camera 偵測。
         EndPlacement();
         Debug.Log("取消對焦，照片已返回 HoldPosition；Capture Source 與切割結果保留。", this);
     }
 
-    /// <summary>
-    /// 結束對焦並清除目前的有效目標資料。
-    /// MouseController 不會被停用，鏡頭 Look 全程保持啟用。
-    /// </summary>
     private void EndPlacement()
     {
         activePhoto = null;
         cameraTransform = null;
         currentAnchor = null;
         hasValidTarget = false;
-
         state = PlacementState.Idle;
     }
 }

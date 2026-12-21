@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
-/// Issue #15 A 端場景切割準備器。
-/// 只建立暫存切割結果，不刪除、不替換原始場景物件。
+/// Issue #15 A 端場景切割與置換準備器。
+/// 先建立 Outside 替換物件；只有交易提交時才停用原物件。
 /// </summary>
 public class PhotoPlacementSceneCutter : MonoBehaviour
 {
@@ -19,7 +20,9 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         public MeshFilter sourceFilter;
         public MeshRenderer sourceRenderer;
         public CandidateResult result;
+        public bool sourceWasActive;
         public readonly List<Mesh> outsideMeshes = new List<Mesh>();
+        public readonly List<GameObject> replacementObjects = new List<GameObject>();
     }
 
     [Header("候選物件篩選")]
@@ -28,6 +31,9 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
 
     private readonly List<StagedObject> stagedObjects = new List<StagedObject>();
     private readonly List<Mesh> ownedMeshes = new List<Mesh>();
+
+    private bool replacementsPrepared;
+    private bool commitStarted;
 
     public int CandidateCount { get; private set; }
     public int FullyInsideCount { get; private set; }
@@ -68,8 +74,8 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
             return false;
         }
 
-        Plane[] boundsPlanes = worldPlanes;
         MeshFilter[] meshFilters = FindObjectsByType<MeshFilter>(FindObjectsSortMode.None);
+        HashSet<GameObject> processedObjects = new HashSet<GameObject>();
 
         for (int i = 0; i < meshFilters.Length; i++)
         {
@@ -77,11 +83,14 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
             if (!IsValidCandidate(filter, photoTransform))
                 continue;
 
+            // 目前一個 GameObject 僅支援一組 MeshFilter / MeshRenderer。
+            if (!processedObjects.Add(filter.gameObject))
+                continue;
+
             MeshRenderer meshRenderer = filter.GetComponent<MeshRenderer>();
             Mesh sourceMesh = filter.sharedMesh;
 
-            // Bounds 僅作為粗略篩選；最終分類仍由實際 Mesh 六平面切割結果決定。
-            if (!GeometryUtility.TestPlanesAABB(boundsPlanes, meshRenderer.bounds))
+            if (!GeometryUtility.TestPlanesAABB(worldPlanes, meshRenderer.bounds))
                 continue;
 
             CandidateCount++;
@@ -104,26 +113,24 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
             StagedObject staged = new StagedObject
             {
                 sourceFilter = filter,
-                sourceRenderer = meshRenderer
+                sourceRenderer = meshRenderer,
+                sourceWasActive = filter.gameObject.activeSelf
             };
 
             if (cutResult.InsideMesh == null && cutResult.OutsideMeshes.Count > 0)
             {
-                // 整個 Mesh 都在視錐外，原始物件不需要替換。
                 staged.result = CandidateResult.FullyOutside;
                 FullyOutsideCount++;
                 DestroyOwnedMesh(cutResult.OutsideMeshes);
             }
             else if (cutResult.InsideMesh != null && cutResult.OutsideMeshes.Count == 0)
             {
-                // 整個 Mesh 都在視錐內；目前只記錄，尚不刪除原物件。
                 staged.result = CandidateResult.FullyInside;
                 FullyInsideCount++;
                 DestroyOwnedMesh(cutResult.InsideMesh);
             }
             else if (cutResult.InsideMesh != null && cutResult.OutsideMeshes.Count > 0)
             {
-                // 跨越邊界：保留 Outside 幾何，Inside 暫存結果不再需要。
                 staged.result = CandidateResult.CrossesBoundary;
                 BoundaryCount++;
                 DestroyOwnedMesh(cutResult.InsideMesh);
@@ -140,7 +147,6 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
             }
             else
             {
-                // 沒有任何可用輸出，視為準備失敗，避免錯誤地提交空結果。
                 DestroyOwnedMesh(cutResult.InsideMesh);
                 DestroyOwnedMesh(cutResult.OutsideMeshes);
                 Debug.LogError(
@@ -157,11 +163,247 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
 
         Debug.Log(
             $"#15 A 端切割準備完成：候選 {CandidateCount}，" +
-            $"視錐內 {FullyInsideCount}，視錐外 {FullyOutsideCount}，跨界 {BoundaryCount}。" +
-            "目前只保存暫存結果，尚未修改原始場景。",
+            $"視錐內 {FullyInsideCount}，視錐外 {FullyOutsideCount}，跨界 {BoundaryCount}。",
             this);
 
         return true;
+    }
+
+    /// <summary>
+    /// 依 Outside Mesh 建立尚未啟用的替換物件。
+    /// 目前替換範圍限定 MeshFilter、MeshRenderer 與材質，不複製互動腳本。
+    /// </summary>
+    public bool TryCreateReplacementObjects(out string error)
+    {
+        error = null;
+
+        if (!HasPreparedResult || commitStarted)
+        {
+            error = "沒有可用的 A 端切割結果，或提交已經開始。";
+            return false;
+        }
+
+        if (replacementsPrepared)
+            return true;
+
+        try
+        {
+            for (int i = 0; i < stagedObjects.Count; i++)
+            {
+                StagedObject staged = stagedObjects[i];
+                if (staged.result != CandidateResult.CrossesBoundary)
+                    continue;
+
+                if (staged.sourceFilter == null || staged.sourceRenderer == null)
+                {
+                    error = "跨界來源物件已不存在，無法建立 Outside 替換物件。";
+                    DestroyReplacementObjects();
+                    return false;
+                }
+
+                for (int meshIndex = 0; meshIndex < staged.outsideMeshes.Count; meshIndex++)
+                {
+                    Mesh outsideMesh = staged.outsideMeshes[meshIndex];
+                    if (outsideMesh == null || outsideMesh.vertexCount == 0)
+                    {
+                        error = "Outside 結果包含空 Mesh。";
+                        DestroyReplacementObjects();
+                        return false;
+                    }
+
+                    GameObject replacement = CreateReplacementObject(staged, outsideMesh);
+                    if (replacement == null)
+                    {
+                        error = "建立 Outside 替換物件失敗。";
+                        DestroyReplacementObjects();
+                        return false;
+                    }
+
+                    staged.replacementObjects.Add(replacement);
+                }
+
+                if (staged.replacementObjects.Count == 0)
+                {
+                    error = "跨界物件沒有可用的 Outside 替換片段。";
+                    DestroyReplacementObjects();
+                    return false;
+                }
+            }
+
+            replacementsPrepared = true;
+            return true;
+        }
+        catch (System.Exception exception)
+        {
+            error = exception.Message;
+            DestroyReplacementObjects();
+            Debug.LogException(exception, this);
+            return false;
+        }
+    }
+
+    private GameObject CreateReplacementObject(StagedObject staged, Mesh outsideMesh)
+    {
+        GameObject sourceObject = staged.sourceFilter.gameObject;
+        GameObject replacement = new GameObject(sourceObject.name + "_Outside");
+
+        replacement.SetActive(false);
+        replacement.layer = sourceObject.layer;
+        replacement.tag = sourceObject.tag;
+        replacement.isStatic = sourceObject.isStatic;
+        replacement.transform.SetParent(sourceObject.transform.parent, false);
+        replacement.transform.localPosition = sourceObject.transform.localPosition;
+        replacement.transform.localRotation = sourceObject.transform.localRotation;
+        replacement.transform.localScale = sourceObject.transform.localScale;
+
+        MeshFilter filter = replacement.AddComponent<MeshFilter>();
+        filter.sharedMesh = outsideMesh;
+
+        MeshRenderer renderer = replacement.AddComponent<MeshRenderer>();
+        CopyRendererSettings(staged.sourceRenderer, renderer, outsideMesh.subMeshCount);
+
+        return replacement;
+    }
+
+    private void CopyRendererSettings(
+        MeshRenderer source,
+        MeshRenderer target,
+        int targetSubMeshCount)
+    {
+        target.shadowCastingMode = source.shadowCastingMode;
+        target.receiveShadows = source.receiveShadows;
+        target.lightProbeUsage = source.lightProbeUsage;
+        target.reflectionProbeUsage = source.reflectionProbeUsage;
+        target.motionVectorGenerationMode = source.motionVectorGenerationMode;
+        target.allowOcclusionWhenDynamic = source.allowOcclusionWhenDynamic;
+        target.renderingLayerMask = source.renderingLayerMask;
+        target.sortingLayerID = source.sortingLayerID;
+        target.sortingOrder = source.sortingOrder;
+        target.lightmapIndex = source.lightmapIndex;
+        target.lightmapScaleOffset = source.lightmapScaleOffset;
+        target.probeAnchor = source.probeAnchor;
+
+        Material[] sourceMaterials = source.sharedMaterials;
+        Material[] targetMaterials = new Material[targetSubMeshCount];
+
+        for (int i = 0; i < targetMaterials.Length; i++)
+        {
+            if (i < sourceMaterials.Length)
+                targetMaterials[i] = sourceMaterials[i];
+            else if (sourceMaterials.Length > 0)
+                targetMaterials[i] = sourceMaterials[0];
+        }
+
+        target.sharedMaterials = targetMaterials;
+    }
+
+    /// <summary>
+    /// 交易提交第一步：停用 A 原物件，再啟用 Outside 替換物件。
+    /// 若過程失敗，立即恢復來源物件。
+    /// </summary>
+    public bool BeginCommit(out string error)
+    {
+        error = null;
+
+        if (!HasPreparedResult || !replacementsPrepared || commitStarted)
+        {
+            error = "A 端結果尚未完成準備，不能開始提交。";
+            return false;
+        }
+
+        commitStarted = true;
+
+        try
+        {
+            for (int i = 0; i < stagedObjects.Count; i++)
+            {
+                StagedObject staged = stagedObjects[i];
+                if (staged.result == CandidateResult.FullyOutside)
+                    continue;
+
+                if (staged.sourceFilter == null)
+                    throw new System.InvalidOperationException("A 端來源物件在提交前已不存在。");
+
+                staged.sourceFilter.gameObject.SetActive(false);
+            }
+
+            for (int i = 0; i < stagedObjects.Count; i++)
+            {
+                StagedObject staged = stagedObjects[i];
+                for (int j = 0; j < staged.replacementObjects.Count; j++)
+                {
+                    if (staged.replacementObjects[j] == null)
+                        throw new System.InvalidOperationException("Outside 替換物件在提交前已遺失.");
+
+                    staged.replacementObjects[j].SetActive(true);
+                }
+            }
+
+            return true;
+        }
+        catch (System.Exception exception)
+        {
+            error = exception.Message;
+            RollbackCommit();
+            Debug.LogException(exception, this);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 交易成功後才正式銷毀 A 原物件，並將 Outside Mesh 所有權交給替換物件。
+    /// </summary>
+    public void CompleteCommit()
+    {
+        if (!commitStarted)
+            return;
+
+        for (int i = 0; i < stagedObjects.Count; i++)
+        {
+            StagedObject staged = stagedObjects[i];
+            if (staged.result == CandidateResult.FullyOutside)
+                continue;
+
+            if (staged.sourceFilter != null)
+                Destroy(staged.sourceFilter.gameObject);
+        }
+
+        // Outside Mesh 現在由替換物件的 MeshFilter 使用，不可再由 Cutter 銷毀。
+        ownedMeshes.Clear();
+        stagedObjects.Clear();
+        ResetState();
+    }
+
+    /// <summary>
+    /// 交易失敗時重新啟用 A 原物件，並清除替換物件。
+    /// </summary>
+    public void RollbackCommit()
+    {
+        if (!commitStarted && !replacementsPrepared)
+            return;
+
+        for (int i = 0; i < stagedObjects.Count; i++)
+        {
+            StagedObject staged = stagedObjects[i];
+
+            if (staged.sourceFilter != null)
+                staged.sourceFilter.gameObject.SetActive(staged.sourceWasActive);
+
+            for (int j = 0; j < staged.replacementObjects.Count; j++)
+            {
+                GameObject replacement = staged.replacementObjects[j];
+                if (replacement != null)
+                {
+                    replacement.SetActive(false);
+                    Destroy(replacement);
+                }
+            }
+
+            staged.replacementObjects.Clear();
+        }
+
+        replacementsPrepared = false;
+        commitStarted = false;
     }
 
     private bool IsValidCandidate(MeshFilter filter, Transform photoTransform)
@@ -185,7 +427,6 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         if (IsUnderExcludedRoot(candidate))
             return false;
 
-        // 不把系統自己的偵測體積、生成結果或玩家本體當成可切割場景物件。
         if (filter.GetComponentInParent<PhotoFrustumDetector>() != null ||
             filter.GetComponentInParent<PhotoSceneGenerator>() != null ||
             filter.GetComponentInParent<PhotoPlacementSceneCutter>() != null)
@@ -202,10 +443,8 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
         for (int i = 0; i < excludedRoots.Length; i++)
         {
             Transform excluded = excludedRoots[i];
-            if (excluded == null)
-                continue;
-
-            if (candidate == excluded || candidate.IsChildOf(excluded))
+            if (excluded != null &&
+                (candidate == excluded || candidate.IsChildOf(excluded)))
                 return true;
         }
 
@@ -213,10 +452,15 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
     }
 
     /// <summary>
-    /// 清除本元件持有的暫存 Mesh，不影響場景原始 Mesh。
+    /// 清除本元件持有的暫存 Mesh 與尚未提交的替換物件。
     /// </summary>
     public void ClearPreparedResults()
     {
+        if (commitStarted)
+            RollbackCommit();
+
+        DestroyReplacementObjects();
+
         for (int i = 0; i < ownedMeshes.Count; i++)
         {
             if (ownedMeshes[i] != null)
@@ -225,12 +469,35 @@ public class PhotoPlacementSceneCutter : MonoBehaviour
 
         ownedMeshes.Clear();
         stagedObjects.Clear();
+        ResetState();
+    }
 
+    private void DestroyReplacementObjects()
+    {
+        for (int i = 0; i < stagedObjects.Count; i++)
+        {
+            StagedObject staged = stagedObjects[i];
+            for (int j = 0; j < staged.replacementObjects.Count; j++)
+            {
+                if (staged.replacementObjects[j] != null)
+                    Destroy(staged.replacementObjects[j]);
+            }
+
+            staged.replacementObjects.Clear();
+        }
+
+        replacementsPrepared = false;
+    }
+
+    private void ResetState()
+    {
         CandidateCount = 0;
         FullyInsideCount = 0;
         FullyOutsideCount = 0;
         BoundaryCount = 0;
         HasPreparedResult = false;
+        replacementsPrepared = false;
+        commitStarted = false;
     }
 
     private void DestroyOwnedMesh(Mesh mesh)
