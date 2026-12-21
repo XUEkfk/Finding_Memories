@@ -2,48 +2,60 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 將 #13 在 Capture Camera 座標系產生的 Inside 切割結果，
-/// 複製到玩家 B Camera 當下瞄準的位置，生成後獨立留在世界座標。
+/// 將 #13 的 Inside 幾何轉換至玩家放置相機的世界姿態。
+/// 支援先建立 inactive 暫存結果，再由 #15 統一提交或回復。
 /// </summary>
 public class PhotoSceneGenerator : MonoBehaviour
 {
-    // 只記錄執行期間各張照片生成的 Root 與 Mesh 資源，不建立序列化資料容器。
+    public sealed class PreparedGeneration
+    {
+        internal int photoId;
+        internal GameObject root;
+        internal List<Mesh> meshes;
+        internal bool committed;
+    }
+
     private readonly Dictionary<int, GameObject> generatedRootsByPhotoId =
         new Dictionary<int, GameObject>();
     private readonly Dictionary<int, List<Mesh>> generatedMeshesByPhotoId =
         new Dictionary<int, List<Mesh>>();
 
     /// <summary>
-    /// 將 #13 的 Inside 結果複製到 B Camera 當下的位置。
-    /// 副本保留來源相對於 Capture Camera 的 Local Transform。
+    /// 建立未啟用的 B Inside 幾何副本。
+    /// 此方法不會將結果正式加入已生成清單，也不會啟用結果。
     /// </summary>
-    public bool TryGenerateCutResults(
+    public bool TryPrepareCutResults(
         IReadOnlyList<GameObject> sourceResults,
         Transform targetCamera,
-        Transform sourcePhoto)
+        Transform sourcePhoto,
+        out PreparedGeneration prepared,
+        out string error)
     {
+        prepared = null;
+        error = null;
+
         if (!Application.isPlaying)
         {
-            Debug.LogWarning("複製切割結果只能在 Play Mode 執行。", this);
+            error = "複製切割結果只能在 Play Mode 執行。";
             return false;
         }
 
         if (targetCamera == null || sourcePhoto == null)
         {
-            Debug.LogError("PhotoSceneGenerator：B Camera 或來源照片不存在。", this);
+            error = "PhotoSceneGenerator：B Camera 或來源照片不存在。";
             return false;
         }
 
         int photoId = sourcePhoto.GetInstanceID();
         if (generatedRootsByPhotoId.ContainsKey(photoId))
         {
-            Debug.LogWarning("PhotoSceneGenerator：這張照片已經複製過切割結果。", sourcePhoto);
+            error = "PhotoSceneGenerator：這張照片已經生成過切割結果。";
             return false;
         }
 
         if (sourceResults == null || sourceResults.Count == 0)
         {
-            Debug.LogError("PhotoSceneGenerator：#13 尚未提供 Inside 切割結果。", this);
+            error = "PhotoSceneGenerator：#13 尚未提供 Inside 切割結果。";
             return false;
         }
 
@@ -62,19 +74,16 @@ public class PhotoSceneGenerator : MonoBehaviour
 
         if (validCount == 0)
         {
-            Debug.LogError("PhotoSceneGenerator：Inside 結果沒有有效的 MeshFilter / MeshRenderer。", this);
+            error = "PhotoSceneGenerator：Inside 結果沒有有效的 MeshFilter / MeshRenderer。";
             return false;
         }
 
-        GameObject newRoot = new GameObject("Generated Cut Results - World");
+        GameObject newRoot = new GameObject("Generated Cut Results - Staged");
+        newRoot.SetActive(false);
         newRoot.transform.SetParent(targetCamera, false);
         newRoot.transform.localPosition = Vector3.zero;
         newRoot.transform.localRotation = Quaternion.identity;
         newRoot.transform.localScale = Vector3.one;
-
-        // * WorldCopy 必須先在 inactive Root 下完成 Mesh / Collider / Rigidbody 配置，
-        // * 避免 Instantiate 時先將不相容的 Concave Collider 註冊進物理系統。
-        newRoot.SetActive(false);
 
         List<Mesh> copiedMeshes = new List<Mesh>();
 
@@ -94,25 +103,18 @@ public class PhotoSceneGenerator : MonoBehaviour
                 if (sourceFilter == null || sourceFilter.sharedMesh == null || sourceRenderer == null)
                     continue;
 
-                // false：保留來源相對於 Capture Camera 的 Local Transform。
                 GameObject clone = Instantiate(source, newRoot.transform, false);
                 clone.name = source.name + "_WorldCopy";
 
-                // * #15 副本接收來源物件真正的原始狀態，而不是讀取 #13 暫存物件目前的凍結狀態。
-                // * 原本 Dynamic 的副本在此恢復 Dynamic；原本 Kinematic 的副本維持 Kinematic。
                 IPhysicsStateControl sourceState = source.GetComponent<PhysicsStateController>();
                 IPhysicsStateControl cloneState = clone.GetComponent<PhysicsStateController>();
                 if (sourceState != null && cloneState != null)
                     cloneState.InitializeAsCopy(sourceState.OriginalIsKinematic, false);
 
-                // 複製 Mesh 本體，避免清除 #13 來源時影響生成副本。
                 Mesh copiedMesh = Instantiate(sourceFilter.sharedMesh);
                 copiedMesh.name = sourceFilter.sharedMesh.name + "_WorldCopy";
                 clone.GetComponent<MeshFilter>().sharedMesh = copiedMesh;
 
-                // * 讓根物件 MeshCollider 使用獨立複製的 Mesh，避免 #13 清除來源 Mesh 後失效。
-                // * 只有實際附屬於 Dynamic Rigidbody 的 MeshCollider 才使用 Convex。
-                // * 固定物件保留非凸面碰撞；不新增 Rigidbody，也不修改視覺 Mesh。
                 MeshCollider[] meshColliders = clone.GetComponentsInChildren<MeshCollider>(true);
                 for (int colliderIndex = 0; colliderIndex < meshColliders.Length; colliderIndex++)
                 {
@@ -125,7 +127,6 @@ public class PhotoSceneGenerator : MonoBehaviour
                     bool hasDynamicBody = attachedBody != null &&
                         (bodyState != null ? !bodyState.OriginalIsKinematic : !attachedBody.isKinematic);
 
-                    // * 先設定 Convex，再指派 Mesh；固定物件維持非凸面碰撞。
                     if (hasDynamicBody)
                         meshCollider.convex = true;
 
@@ -137,41 +138,130 @@ public class PhotoSceneGenerator : MonoBehaviour
                 }
 
                 copiedMeshes.Add(copiedMesh);
-
                 copiedCount++;
             }
 
             if (copiedCount == 0)
-            {
-                    Debug.LogError("PhotoSceneGenerator：沒有成功複製任何切割結果。", this);
-                    Destroy(newRoot);
-                DestroyCopiedMeshes(copiedMeshes);
-                return false;
-            }
+                throw new System.InvalidOperationException("沒有成功複製任何 Inside 結果。");
 
-            // * 保留目前相機座標轉換後的世界位置與旋轉，再解除 B Camera 父子關係。
-            // * 後續鏡頭移動或旋轉，不會再帶動已生成的物件。
+            // 先保留目前相機座標轉換後的世界姿態，再解除相機父子關係。
             newRoot.transform.SetParent(null, true);
 
-            // * 所有 WorldCopy 都完成碰撞器配置後，才啟用整個生成階層。
-            newRoot.SetActive(true);
-
-            generatedRootsByPhotoId.Add(photoId, newRoot);
-            generatedMeshesByPhotoId.Add(photoId, copiedMeshes);
+            prepared = new PreparedGeneration
+            {
+                photoId = photoId,
+                root = newRoot,
+                meshes = copiedMeshes,
+                committed = false
+            };
 
             Debug.Log(
-                $"PhotoSceneGenerator：已將 {copiedCount} 個 Inside 結果生成於 B Camera「{targetCamera.name}」當下的位置，並解除相機父子關係。",
-                this
-            );
+                $"PhotoSceneGenerator：已準備 {copiedCount} 個 Inside 結果；目前尚未啟用或提交。",
+                this);
             return true;
         }
         catch (System.Exception exception)
         {
             Destroy(newRoot);
             DestroyCopiedMeshes(copiedMeshes);
+            error = exception.Message;
             Debug.LogException(exception, this);
             return false;
         }
+    }
+
+    /// <summary>
+    /// 啟用暫存結果，並納入此照片的生成資源管理。
+    /// </summary>
+    public bool CommitPreparedGeneration(
+        PreparedGeneration prepared,
+        out string error)
+    {
+        error = null;
+
+        if (prepared == null || prepared.root == null || prepared.meshes == null)
+        {
+            error = "B 端暫存生成結果不存在。";
+            return false;
+        }
+
+        if (prepared.committed || generatedRootsByPhotoId.ContainsKey(prepared.photoId))
+        {
+            error = "B 端生成結果已提交，或此照片已有生成紀錄。";
+            return false;
+        }
+
+        try
+        {
+            generatedRootsByPhotoId.Add(prepared.photoId, prepared.root);
+            generatedMeshesByPhotoId.Add(prepared.photoId, prepared.meshes);
+            prepared.root.SetActive(true);
+            prepared.committed = true;
+            return true;
+        }
+        catch (System.Exception exception)
+        {
+            generatedRootsByPhotoId.Remove(prepared.photoId);
+            generatedMeshesByPhotoId.Remove(prepared.photoId);
+            error = exception.Message;
+            Debug.LogException(exception, this);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 移除尚未提交或已提交的暫存生成結果，供交易失敗時回復。
+    /// </summary>
+    public void RollbackPreparedGeneration(PreparedGeneration prepared)
+    {
+        if (prepared == null)
+            return;
+
+        if (prepared.committed)
+        {
+            generatedRootsByPhotoId.Remove(prepared.photoId);
+            generatedMeshesByPhotoId.Remove(prepared.photoId);
+        }
+
+        if (prepared.root != null)
+        {
+            prepared.root.SetActive(false);
+            Destroy(prepared.root);
+        }
+
+        if (prepared.meshes != null)
+            DestroyCopiedMeshes(prepared.meshes);
+
+        prepared.root = null;
+        prepared.meshes = null;
+        prepared.committed = false;
+    }
+
+    /// <summary>
+    /// 舊版 #13 呼叫介面保留：準備後立即提交，維持原有呼叫行為。
+    /// </summary>
+    public bool TryGenerateCutResults(
+        IReadOnlyList<GameObject> sourceResults,
+        Transform targetCamera,
+        Transform sourcePhoto)
+    {
+        if (!TryPrepareCutResults(
+            sourceResults,
+            targetCamera,
+            sourcePhoto,
+            out PreparedGeneration prepared,
+            out string error))
+        {
+            Debug.LogError(error, this);
+            return false;
+        }
+
+        if (CommitPreparedGeneration(prepared, out error))
+            return true;
+
+        RollbackPreparedGeneration(prepared);
+        Debug.LogError(error, this);
+        return false;
     }
 
     /// <summary>

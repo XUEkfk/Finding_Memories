@@ -13,6 +13,7 @@ public class PhotoCaptureSource : MonoBehaviour
     [SerializeField] private PhotoFrustumDetector frustumDetector;
     [SerializeField] private PhotoFrustumSceneCutTest sceneCutTest;
 
+    public Camera CaptureCamera => captureCamera;
     public PhotoFrustumDetector Detector => frustumDetector;
     public PhotoFrustumSceneCutTest SceneCutTest => sceneCutTest;
     public bool HasDetectionResult => frustumDetector != null && frustumDetector.HasDetectionResult;

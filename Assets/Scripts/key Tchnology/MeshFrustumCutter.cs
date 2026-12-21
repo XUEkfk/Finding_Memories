@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 指定四平面切割後要保留的區域。
+/// 指定四平面或六平面切割後要保留的區域。
 /// Plane 正側定義為 Inside，負側定義為 Outside。
 /// </summary>
 public enum MeshCutRetainSide
@@ -13,7 +13,7 @@ public enum MeshCutRetainSide
 }
 
 /// <summary>
-/// 四平面切割結果。呼叫端負責使用完畢後 Destroy 回傳的 Mesh。
+/// 視錐切割結果。呼叫端負責使用完畢後 Destroy 回傳的 Mesh。
 /// </summary>
 public sealed class MeshFrustumCutResult
 {
@@ -22,17 +22,17 @@ public sealed class MeshFrustumCutResult
 }
 
 /// <summary>
-/// 共用四平面 Runtime Mesh Cutting 核心。
+/// 共用四／六平面 Runtime Mesh Cutting 核心。
 /// 輸入平面為世界座標；核心會依來源 Transform 轉成 Mesh 局部座標。
 /// 不建立或修改任何場景 GameObject。
 /// </summary>
 public static class MeshFrustumCutter
 {
     private const float Epsilon = 0.00001f;
-    private static readonly string[] PlaneNames = { "Left", "Right", "Top", "Bottom" };
+    private static readonly string[] PlaneNames = { "Left", "Right", "Top", "Bottom", "Near", "Far" };
 
     /// <summary>
-    /// 依 Left、Right、Top、Bottom 順序切割來源 Mesh。
+    /// 依 Left、Right、Top、Bottom（可選 Near、Far）順序切割來源 Mesh。
     /// 成功但沒有指定保留側的幾何時，對應輸出為 null／空 List。
     /// </summary>
     public static bool TryCut(
@@ -59,9 +59,9 @@ public static class MeshFrustumCutter
             return false;
         }
 
-        if (worldPlanes == null || worldPlanes.Length != 4)
+        if (worldPlanes == null || (worldPlanes.Length != 4 && worldPlanes.Length != 6))
         {
-            error = "必須依序提供 Left、Right、Top、Bottom 四個世界座標平面。";
+            error = "必須提供四個側面平面，或依序提供 Left、Right、Top、Bottom、Near、Far 六個世界座標平面。";
             return false;
         }
 
