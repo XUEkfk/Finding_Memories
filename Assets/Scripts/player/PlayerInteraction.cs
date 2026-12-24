@@ -157,8 +157,13 @@ public class PlayerInteraction : MonoBehaviour
         if (heldObject == null)
         {
             if (target != null && target.CanBePickedUp)
+            {
                 Pickup(target);
+                return;
+            }
 
+            // * 手上沒有物件時，允許互動不可拿取的一般場景物件。
+            TryInteract(target);
             return;
         }
 
@@ -171,7 +176,37 @@ public class PlayerInteraction : MonoBehaviour
             return;
         }
 
+        // * 手上有物件時，仍可與非拿取型的場景物件互動，且保留手上物件。
+        if (TryInteract(target))
+            return;
+
         Drop();
+    }
+
+    /// <summary>
+    /// * 呼叫目標物件的共用互動入口。
+    /// </summary>
+    private bool TryInteract(InteractionObject target)
+    {
+        if (target == null || !target.CanBeInteractedWith)
+            return false;
+
+        IInteractable interactable =
+            target.GetComponent<IInteractable>();
+
+        if (interactable == null)
+        {
+            Debug.LogWarning(
+                "物件已設定為可互動，但沒有實作 IInteractable：" +
+                target.ObjectName,
+                target
+            );
+
+            return false;
+        }
+
+        interactable.Interact();
+        return true;
     }
 
     private InteractionObject GetTargetObject()
