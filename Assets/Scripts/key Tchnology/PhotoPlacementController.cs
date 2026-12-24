@@ -413,9 +413,9 @@ public class PhotoPlacementController : MonoBehaviour
 
         if (activeCaptureSource != null)
         {
-            // * 先解除原始物件的暫時凍結，再清除對焦時建立的 Inside / Outside 副本。
-            activeCaptureSource.RestoreDetectedBodies();
+            // * 先停用並清除暫存副本，避免原始物件恢復物理前仍與副本碰撞。
             activeCaptureSource.ClearGeneratedResults();
+            activeCaptureSource.RestoreDetectedBodies();
         }
 
         EndPlacement();
