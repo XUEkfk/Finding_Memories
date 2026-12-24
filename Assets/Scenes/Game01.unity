@@ -4686,7 +4686,7 @@ GameObject:
   - component: {fileID: 227933361}
   - component: {fileID: 227933360}
   - component: {fileID: 227933359}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Cube
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -5477,7 +5477,7 @@ GameObject:
   - component: {fileID: 249202425}
   - component: {fileID: 249202424}
   - component: {fileID: 249202423}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Bathroom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11492,7 +11492,7 @@ GameObject:
   - component: {fileID: 478448398}
   - component: {fileID: 478448397}
   - component: {fileID: 478448396}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Kitchen
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -16078,7 +16078,7 @@ GameObject:
   - component: {fileID: 678295255}
   - component: {fileID: 678295254}
   - component: {fileID: 678295253}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Bedroom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -27243,7 +27243,7 @@ GameObject:
   - component: {fileID: 973914819}
   - component: {fileID: 973914818}
   - component: {fileID: 973914817}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Living
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -28973,7 +28973,7 @@ GameObject:
   - component: {fileID: 1014607531}
   - component: {fileID: 1014607530}
   - component: {fileID: 1014607529}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Cube
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -39772,7 +39772,7 @@ MonoBehaviour:
   fallbackMaterial: {fileID: 2100000, guid: 8521b32b7fcd7ae41acc48012ada9ec0, type: 2}
   candidateLayers:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 55
   excludedRoots: []
 --- !u!114 &1384576866
 MonoBehaviour:
@@ -56361,7 +56361,7 @@ GameObject:
   - component: {fileID: 2029433923}
   - component: {fileID: 2029433922}
   - component: {fileID: 2029433921}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Hall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -71838,7 +71838,7 @@ GameObject:
   - component: {fileID: 3854953695927328277}
   - component: {fileID: 6155845167559552742}
   - component: {fileID: 4565598271396760166}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Kitchen
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -74814,7 +74814,7 @@ GameObject:
   - component: {fileID: 1817206168647928796}
   - component: {fileID: 511751948885609824}
   - component: {fileID: 1265111863197307025}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Bedroom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -75922,7 +75922,7 @@ GameObject:
   - component: {fileID: 230265412442469514}
   - component: {fileID: 4690451682317302113}
   - component: {fileID: 5011188507494605732}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Living
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -85708,7 +85708,7 @@ GameObject:
   - component: {fileID: 984379823431500589}
   - component: {fileID: 719425623689765411}
   - component: {fileID: 3242397663789744504}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Hall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -108795,7 +108795,7 @@ GameObject:
   - component: {fileID: 5724095637771469749}
   - component: {fileID: 8432009764756990607}
   - component: {fileID: 8347872785662706346}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: SM_LPI_Room_Bathroom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
