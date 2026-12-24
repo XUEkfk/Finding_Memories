@@ -212,6 +212,9 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         GameObject result = Instantiate(source, stagingRoot.transform, true);
         result.name = source.name + "_SceneCut_" + suffix;
 
+        // * 對焦期間的切割結果只供視覺預覽，不可參與場景碰撞或玩家互動。
+        DisableTemporaryPhysicsAndInteraction(result);
+
         // * #13 暫存副本繼承來源的原始物理狀態，但維持偵測期間的凍結狀態。
         IPhysicsStateControl sourceState = source.GetComponent<PhysicsStateController>();
         IPhysicsStateControl resultState = result.GetComponent<PhysicsStateController>();
@@ -283,6 +286,26 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
         return result;
     }
 
+
+    // * 暫存幾何副本不能推動原始物件，也不能被 PlayerInteraction 射線選中。
+    private static void DisableTemporaryPhysicsAndInteraction(GameObject result)
+    {
+        Collider[] colliders = result.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+            colliders[i].enabled = false;
+
+        MonoBehaviour[] behaviours = result.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < behaviours.Length; i++)
+        {
+            MonoBehaviour behaviour = behaviours[i];
+            if (behaviour == null)
+                continue;
+
+            if (behaviour is InteractionObject || behaviour is IInteractable)
+                behaviour.enabled = false;
+        }
+    }
+
     [ContextMenu("B2 / Clear Scene Cut Results")]
     public void ClearGeneratedResults()
     {
@@ -291,6 +314,9 @@ public class PhotoFrustumSceneCutTest : MonoBehaviour
             GameObject result = generatedObjects[i];
             if (result == null)
                 continue;
+
+            // * Destroy 會延遲到 frame 結束；先停用整個副本，立即移除碰撞與互動。
+            result.SetActive(false);
 
             MeshFilter filter = result.GetComponent<MeshFilter>();
             if (filter != null && filter.sharedMesh != null)
