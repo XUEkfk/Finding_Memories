@@ -106,6 +106,22 @@ public class PhotoSceneGenerator : MonoBehaviour
                 GameObject clone = Instantiate(source, newRoot.transform, false);
                 clone.name = source.name + "_WorldCopy";
 
+                // * #13 暫存副本已停用碰撞與互動；正式 B 世界副本恢復這些能力。
+                Collider[] cloneColliders = clone.GetComponentsInChildren<Collider>(true);
+                for (int colliderIndex = 0; colliderIndex < cloneColliders.Length; colliderIndex++)
+                    cloneColliders[colliderIndex].enabled = true;
+
+                MonoBehaviour[] cloneBehaviours = clone.GetComponentsInChildren<MonoBehaviour>(true);
+                for (int behaviourIndex = 0; behaviourIndex < cloneBehaviours.Length; behaviourIndex++)
+                {
+                    MonoBehaviour behaviour = cloneBehaviours[behaviourIndex];
+                    if (behaviour != null &&
+                        (behaviour is InteractionObject || behaviour is IInteractable))
+                    {
+                        behaviour.enabled = true;
+                    }
+                }
+
                 IPhysicsStateControl sourceState = source.GetComponent<PhysicsStateController>();
                 IPhysicsStateControl cloneState = clone.GetComponent<PhysicsStateController>();
                 if (sourceState != null && cloneState != null)
