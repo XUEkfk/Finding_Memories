@@ -89,6 +89,8 @@ public class PlacementPreviewController : MonoBehaviour
         heldPlaceable = placeable;
         previewObject = Instantiate(placeable.gameObject);
         previewObject.name = placeable.name + "_PlacementPreview";
+        // 原物件此時已掛在 HoldPosition 下，預視副本改用原物件的世界尺寸。
+        previewObject.transform.localScale = placeable.transform.lossyScale;
 
         // 預視模型不應參與互動、物理或其他遊戲邏輯。
         MonoBehaviour[] behaviours =
