@@ -30,6 +30,8 @@ public class PlacementPreviewController : MonoBehaviour
     public event Action<PlaceableObject, PlacementPoint> PlacementConfirmed;
 
     public bool HasValidPreview => previewObject != null && canPlace;
+    public bool ShouldCaptureInteractInput =>
+        heldPlaceable != null && nearbyPoints.Count > 0;
 
     public void Initialize(
         PlayerInteraction interaction,
@@ -138,8 +140,7 @@ public class PlacementPreviewController : MonoBehaviour
             if (point == null ||
                 !point.isActiveAndEnabled ||
                 point.AimCollider == null ||
-                point.PlacementAnchor == null ||
-                point.AcceptedPlacementId != heldPlaceable.PlacementId)
+                point.PlacementAnchor == null)
             {
                 continue;
             }
@@ -165,7 +166,9 @@ public class PlacementPreviewController : MonoBehaviour
             return;
         }
 
-        canPlace = true;
+        canPlace =
+            currentTarget.AcceptedPlacementId == heldPlaceable.PlacementId &&
+            !currentTarget.IsOccupied;
 
         Transform anchor = currentTarget.PlacementAnchor;
         previewObject.transform.SetPositionAndRotation(
@@ -173,7 +176,7 @@ public class PlacementPreviewController : MonoBehaviour
             anchor.rotation * heldPlaceable.LocalRotationOffset);
 
         previewObject.SetActive(true);
-        SetPreviewColor(validColor);
+        SetPreviewColor(canPlace ? validColor : invalidColor);
     }
 
     private void SetPreviewColor(Color color)
@@ -222,6 +225,7 @@ public class PlacementPreviewController : MonoBehaviour
             return false;
         }
 
+        confirmedPoint.MarkOccupied();
         PlacementConfirmed?.Invoke(confirmedObject, confirmedPoint);
         ClearPreview();
 
