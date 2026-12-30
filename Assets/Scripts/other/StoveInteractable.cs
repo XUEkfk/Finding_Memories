@@ -90,13 +90,9 @@ public class StoveInteractable : MonoBehaviour, IInteractable
             return;
         }
 
-        if (fireEffect == null)
-        {
-            Debug.LogError("StoveInteractable：未指定 Fire Effect，無法開啟爐火。", this);
-            return;
-        }
-
-        fireEffect.SetActive(true);
+        // 爐火視覺效果為選配；未指定時仍記錄爐火已開啟。
+        if (fireEffect != null)
+            fireEffect.SetActive(true);
         stoveTurnedOn = true;
 
         Debug.Log("StoveInteractable：爐火已開啟。", this);
