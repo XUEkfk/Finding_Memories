@@ -42,6 +42,13 @@ public class PlacementPoint : MonoBehaviour
         if (proximityTrigger == null)
             proximityTrigger = GetComponent<Collider>();
 
+        if (proximityTrigger != null && proximityTrigger.gameObject != gameObject)
+        {
+            Debug.LogError(
+                "PlacementPoint 的 Proximity Trigger 必須與此腳本位於同一個 GameObject；瞄準 Collider 可以放在子物件。",
+                this);
+        }
+
         if (proximityTrigger != null && !proximityTrigger.isTrigger)
         {
             Debug.LogWarning(
