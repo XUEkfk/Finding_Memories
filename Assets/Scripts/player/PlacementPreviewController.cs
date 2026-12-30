@@ -29,6 +29,13 @@ public class PlacementPreviewController : MonoBehaviour
 
     public event Action<PlaceableObject, PlacementPoint> PlacementConfirmed;
 
+    private void Awake()
+    {
+        // 若 Inspector 未指定，從 Resources 載入專案預設預視材質。
+        if (previewMaterial == null)
+            previewMaterial = Resources.Load<Material>("Materials/M_PlacementPreview");
+    }
+
     public bool HasValidPreview => previewObject != null && canPlace;
     public bool ShouldCaptureInteractInput =>
         heldPlaceable != null && nearbyPoints.Count > 0;
@@ -206,6 +213,9 @@ public class PlacementPreviewController : MonoBehaviour
     /// </summary>
     public bool TryConfirmPlacement()
     {
+        // 確認當下重新檢查距離、瞄準方向與放置點狀態。
+        UpdatePreviewTarget();
+
         if (!HasValidPreview ||
             heldPlaceable == null ||
             currentTarget == null ||
