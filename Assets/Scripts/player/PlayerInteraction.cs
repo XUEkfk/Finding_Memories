@@ -24,6 +24,8 @@ public class PlayerInteraction : MonoBehaviour
     private Transform holdPosition;
     private Transform focusPosition;
     private PhotoPlacementController placementController;
+    // * 水壺等一般物件的放置預視，不與照片對焦流程混用。
+    private PlacementPreviewController placementPreviewController;
 
     private GameObject heldObject;
     private Transform originalParent;
@@ -59,6 +61,10 @@ public class PlayerInteraction : MonoBehaviour
         holdPosition = holdReference;
         focusPosition = focusReference;
         placementController = GetComponent<PhotoPlacementController>();
+        // * 由同一玩家物件上的預視控制器管理一般物件放置。
+        placementPreviewController = GetComponent<PlacementPreviewController>();
+        if (placementPreviewController != null)
+            placementPreviewController.Initialize(this, cameraReference);
     }
 
     public void ProcessInput()
@@ -152,6 +158,17 @@ public class PlayerInteraction : MonoBehaviour
 
     private void HandleInteractTap()
     {
+        // * 靠近放置點後，只有瞄準有效位置才會確認放置。
+        if (heldObject != null && placementPreviewController != null)
+        {
+            if (placementPreviewController.TryConfirmPlacement())
+                return;
+
+            // * 已進入感測範圍但未瞄準時，不因按鍵而意外丟下物件。
+            if (placementPreviewController.ShouldCaptureInteractInput)
+                return;
+        }
+
         InteractionObject target = GetTargetObject();
 
         if (heldObject == null)
@@ -279,6 +296,11 @@ public class PlayerInteraction : MonoBehaviour
         if (photoAssignment != null && placementController != null)
             placementController.NotifyPhotoPickedUp(target.gameObject);
 
+        // * 一般可放置物件拿起時，建立獨立 Ghost 預視。
+        PlaceableObject placeable = target.GetComponent<PlaceableObject>();
+        if (placeable != null && placementPreviewController != null)
+            placementPreviewController.BeginHolding(placeable);
+
         Debug.Log("拿取物件：" + target.ObjectName, this);
     }
 
@@ -316,6 +338,10 @@ public class PlayerInteraction : MonoBehaviour
     {
         if (heldObject == null)
             return;
+
+        // * 放下物件時同步清除預視。
+        if (placementPreviewController != null)
+            placementPreviewController.CancelHolding();
 
         GameObject objectToDrop = heldObject;
         objectToDrop.transform.SetParent(originalParent, true);
@@ -360,6 +386,50 @@ public class PlayerInteraction : MonoBehaviour
         heldColliders.Clear();
         originalColliderStates.Clear();
         isAiming = false;
+    }
+
+    /// <summary>
+    /// * 將目前拿取物件正式放到指定放置點，並還原 Collider 狀態。
+    /// </summary>
+    public bool PlaceHeldObject(
+        Transform anchor,
+        Vector3 localPositionOffset,
+        Quaternion localRotationOffset)
+    {
+        if (heldObject == null || anchor == null || isAiming)
+            return false;
+
+        Transform objectTransform = heldObject.transform;
+        objectTransform.SetParent(anchor, true);
+        objectTransform.position = anchor.TransformPoint(localPositionOffset);
+        objectTransform.rotation = anchor.rotation * localRotationOffset;
+
+        Vector3 parentScale = anchor.lossyScale;
+        objectTransform.localScale = new Vector3(
+            SafeScaleDivide(originalWorldScale.x, parentScale.x),
+            SafeScaleDivide(originalWorldScale.y, parentScale.y),
+            SafeScaleDivide(originalWorldScale.z, parentScale.z)
+        );
+
+        RestoreHeldColliders();
+
+        // 放置後固定在定位點，不再受重力影響。
+        if (heldRigidbody != null)
+        {
+            heldRigidbody.isKinematic = true;
+            heldRigidbody.useGravity = false;
+            heldRigidbody.velocity = Vector3.zero;
+            heldRigidbody.angularVelocity = Vector3.zero;
+        }
+
+        heldObject = null;
+        heldRigidbody = null;
+        originalParent = null;
+        heldColliders.Clear();
+        originalColliderStates.Clear();
+        isAiming = false;
+
+        return true;
     }
 
     private void EnterAimMode()
