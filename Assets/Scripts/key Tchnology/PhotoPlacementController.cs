@@ -25,6 +25,7 @@ public class PhotoPlacementController : MonoBehaviour
 
     [Header("目前照片的 Capture Camera 來源")]
     private PhotoCaptureSource activeCaptureSource;
+    private PhotoTaskStage activeTaskStage;
 
     private PlacementState state = PlacementState.Idle;
     private bool cutRequested;
@@ -37,6 +38,8 @@ public class PhotoPlacementController : MonoBehaviour
     private bool hasValidTarget;
 
     public event Action<Transform> PlacementConfirmed;
+    // * 只在 A/B 場景置換成功後通知共用任務流程。
+    public event Action<PhotoTaskStage> PlacementConfirmedStage;
 
     public bool IsPlacing => state == PlacementState.Placing;
     public bool HasValidTarget => hasValidTarget;
@@ -101,6 +104,7 @@ public class PhotoPlacementController : MonoBehaviour
     public void NotifyPhotoPickedUp(GameObject photo)
     {
         cutRequested = false;
+        activeTaskStage = PhotoTaskStage.None;
         UnsubscribeActiveSource();
         activeCaptureSource = null;
 
@@ -122,6 +126,7 @@ public class PhotoPlacementController : MonoBehaviour
         }
 
         activeCaptureSource = assignment.CaptureSource;
+        activeTaskStage = assignment.TaskStage;
         activeCaptureSource.DetectionCompleted += HandleDetectionCompleted;
 
         if (!activeCaptureSource.BeginDetection())
@@ -300,6 +305,7 @@ public class PhotoPlacementController : MonoBehaviour
         }
 
         Transform confirmedPhoto = activePhoto;
+        PhotoTaskStage confirmedTaskStage = activeTaskStage;
         PhotoSceneGenerator.PreparedGeneration preparedB = null;
         bool aCommitStarted = false;
 
@@ -385,6 +391,8 @@ public class PhotoPlacementController : MonoBehaviour
             this);
 
         PlacementConfirmed?.Invoke(confirmedPhoto);
+        // * 傳遞照片階段，不讓任務管理器依賴即將銷毀的照片物件。
+        PlacementConfirmedStage?.Invoke(confirmedTaskStage);
     }
 
     public void CancelPlacement()
@@ -425,6 +433,7 @@ public class PhotoPlacementController : MonoBehaviour
     private void EndPlacement()
     {
         activePhoto = null;
+        activeTaskStage = PhotoTaskStage.None;
         cameraTransform = null;
         currentAnchor = null;
         hasValidTarget = false;
