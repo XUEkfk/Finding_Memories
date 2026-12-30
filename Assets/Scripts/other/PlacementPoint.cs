@@ -23,6 +23,12 @@ public class PlacementPoint : MonoBehaviour
     public Transform PlacementAnchor => placementAnchor;
     public string AcceptedPlacementId => acceptedPlacementId;
     public bool HasNearbyPlayer => playerColliders.Count > 0;
+    public bool IsOccupied { get; private set; }
+
+    public void MarkOccupied()
+    {
+        IsOccupied = true;
+    }
 
     private void Reset()
     {
