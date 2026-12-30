@@ -115,11 +115,11 @@ public class PlayerInteraction : MonoBehaviour
 
             if (heldTime >= longPressDuration)
             {
-                InteractionObject heldInfo =
-                    heldObject.GetComponent<InteractionObject>();
+                // * 只有具備照片指派資料的物件才能進入照片對焦。
+                PhotoCaptureAssignment photoAssignment =
+                    heldObject.GetComponent<PhotoCaptureAssignment>();
 
-                if (heldInfo != null &&
-                    heldInfo.CanBeInteractedWith)
+                if (photoAssignment != null)
                 {
                     longPressTriggered = true;
                     EnterAimMode();
@@ -266,8 +266,11 @@ public class PlayerInteraction : MonoBehaviour
 
         MoveHeldObjectTo(holdPosition);
 
-        // * 可對焦物件（照片）在拿起時啟動偵測；此處不執行 Mesh Cutting。
-        if (target.CanBeInteractedWith && placementController != null)
+        // * 只有照片元件才啟動 Capture Camera 偵測；一般互動物件不會進入照片流程。
+        PhotoCaptureAssignment photoAssignment =
+            target.GetComponent<PhotoCaptureAssignment>();
+
+        if (photoAssignment != null && placementController != null)
             placementController.NotifyPhotoPickedUp(target.gameObject);
 
         Debug.Log("拿取物件：" + target.ObjectName, this);
@@ -358,10 +361,11 @@ public class PlayerInteraction : MonoBehaviour
         if (heldObject == null || focusPosition == null)
             return;
 
-        InteractionObject info =
-            heldObject.GetComponent<InteractionObject>();
+        // * 再做一次照片身分檢查，避免其他呼叫路徑讓一般物件進入對焦。
+        PhotoCaptureAssignment photoAssignment =
+            heldObject.GetComponent<PhotoCaptureAssignment>();
 
-        if (info == null || !info.CanBeInteractedWith)
+        if (photoAssignment == null)
             return;
 
         MoveHeldObjectTo(focusPosition);
