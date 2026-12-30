@@ -32,7 +32,11 @@ public class PlacementPreviewController : MonoBehaviour
 
     private void Awake()
     {
-        // 若 Inspector 未指定，使用專案內的 URP Shader 建立執行期材質。
+        // 若 Inspector 未指定，載入 Resources 中的預設材質，確保 Shader 會被打包。
+        if (previewMaterial == null)
+            previewMaterial = Resources.Load<Material>("Materials/M_PlacementPreview");
+
+        // 資源遺失時才建立執行期材質作為備援。
         if (previewMaterial == null)
         {
             Shader shader = Shader.Find("FindingMemories/PlacementPreview");
@@ -44,7 +48,7 @@ public class PlacementPreviewController : MonoBehaviour
             }
             else
             {
-                Debug.LogError("找不到 FindingMemories/PlacementPreview Shader。", this);
+                Debug.LogError("找不到 FindingMemories/PlacementPreview Shader 或預設材質。", this);
             }
         }
     }
