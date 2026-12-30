@@ -103,19 +103,28 @@ public class PhotoPlacementController : MonoBehaviour
 
     public void NotifyPhotoPickedUp(GameObject photo)
     {
-        cutRequested = false;
-        activeTaskStage = PhotoTaskStage.None;
-        UnsubscribeActiveSource();
-        activeCaptureSource = null;
-
         if (photo == null)
         {
             Debug.LogError("照片偵測未啟動：照片物件不存在。", this);
             return;
         }
 
+        // * 防止非照片物件誤呼叫此入口，且不清除目前有效照片的偵測狀態。
         PhotoCaptureAssignment assignment =
             photo.GetComponent<PhotoCaptureAssignment>();
+
+        if (assignment == null)
+        {
+            Debug.LogWarning(
+                $"物件「{photo.name}」沒有 PhotoCaptureAssignment，略過照片偵測。",
+                photo);
+            return;
+        }
+
+        cutRequested = false;
+        activeTaskStage = PhotoTaskStage.None;
+        UnsubscribeActiveSource();
+        activeCaptureSource = null;
 
         if (assignment == null || assignment.CaptureSource == null)
         {
