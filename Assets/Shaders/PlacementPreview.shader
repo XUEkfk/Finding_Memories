@@ -2,7 +2,7 @@ Shader "FindingMemories/PlacementPreview"
 {
     Properties
     {
-        _BaseColor ("Preview Color", Color) = (0.2, 1, 0.25, 0.45)
+        _BaseColor ("Preview Color", Color) = (1, 0.2, 0.25, 0.3)
     }
 
     SubShader

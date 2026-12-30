@@ -420,7 +420,7 @@ public class PlayerInteraction : MonoBehaviour
         {
             heldRigidbody.isKinematic = true;
             heldRigidbody.useGravity = false;
-            heldRigidbody.velocity = Vector3.zero;
+            heldRigidbody.linearVelocity = Vector3.zero;
             heldRigidbody.angularVelocity = Vector3.zero;
         }
 
