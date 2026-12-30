@@ -216,7 +216,13 @@ public class PlayerInteraction : MonoBehaviour
 
         Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
 
-        if (!Physics.Raycast(ray, out RaycastHit hit, interactDistance))
+        // * 照片視錐偵測使用 Trigger Collider，不應攔截玩家互動射線。
+        if (!Physics.Raycast(
+            ray,
+            out RaycastHit hit,
+            interactDistance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore))
             return null;
 
         InteractionObject target =
