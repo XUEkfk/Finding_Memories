@@ -23,6 +23,7 @@ public class PlacementPreviewController : MonoBehaviour
     private GameObject previewObject;
     private Renderer[] previewRenderers;
     private MaterialPropertyBlock propertyBlock;
+    private bool ownsPreviewMaterial;
 
     private PlacementPoint currentTarget;
     private bool canPlace;
@@ -31,9 +32,21 @@ public class PlacementPreviewController : MonoBehaviour
 
     private void Awake()
     {
-        // 若 Inspector 未指定，從 Resources 載入專案預設預視材質。
+        // 若 Inspector 未指定，使用專案內的 URP Shader 建立執行期材質。
         if (previewMaterial == null)
-            previewMaterial = Resources.Load<Material>("Materials/M_PlacementPreview");
+        {
+            Shader shader = Shader.Find("FindingMemories/PlacementPreview");
+            if (shader != null)
+            {
+                previewMaterial = new Material(shader);
+                previewMaterial.name = "Runtime_PlacementPreview";
+                ownsPreviewMaterial = true;
+            }
+            else
+            {
+                Debug.LogError("找不到 FindingMemories/PlacementPreview Shader。", this);
+            }
+        }
     }
 
     public bool HasValidPreview => previewObject != null && canPlace;
@@ -46,6 +59,12 @@ public class PlacementPreviewController : MonoBehaviour
     {
         playerInteraction = interaction;
         cameraTransform = cameraReference;
+    }
+
+    private void OnDestroy()
+    {
+        if (ownsPreviewMaterial && previewMaterial != null)
+            Destroy(previewMaterial);
     }
 
     private void Update()
