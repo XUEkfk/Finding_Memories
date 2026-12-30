@@ -18,6 +18,7 @@ public class PlacementPreviewController : MonoBehaviour
         new HashSet<PlacementPoint>();
 
     private PlayerInteraction playerInteraction;
+    private TaskFlowManager taskFlowManager;
     private Transform cameraTransform;
     private PlaceableObject heldPlaceable;
     private GameObject previewObject;
@@ -63,6 +64,7 @@ public class PlacementPreviewController : MonoBehaviour
     {
         playerInteraction = interaction;
         cameraTransform = cameraReference;
+        taskFlowManager = FindFirstObjectByType<TaskFlowManager>();
     }
 
     private void OnDestroy()
@@ -198,9 +200,14 @@ public class PlacementPreviewController : MonoBehaviour
             return;
         }
 
+        bool taskUnlocked = !heldPlaceable.RequireTaskUnlock ||
+            (taskFlowManager != null &&
+             taskFlowManager.IsInteractionUnlocked(heldPlaceable.RequiredTaskStage));
+
         canPlace =
             currentTarget.AcceptedPlacementId == heldPlaceable.PlacementId &&
-            !currentTarget.IsOccupied;
+            !currentTarget.IsOccupied &&
+            taskUnlocked;
 
         Transform anchor = currentTarget.PlacementAnchor;
         previewObject.transform.SetPositionAndRotation(
