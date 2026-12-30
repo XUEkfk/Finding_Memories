@@ -63,8 +63,10 @@ public class PlayerInteraction : MonoBehaviour
         placementController = GetComponent<PhotoPlacementController>();
         // * 由同一玩家物件上的預視控制器管理一般物件放置。
         placementPreviewController = GetComponent<PlacementPreviewController>();
-        if (placementPreviewController != null)
-            placementPreviewController.Initialize(this, cameraReference);
+        if (placementPreviewController == null)
+            placementPreviewController = gameObject.AddComponent<PlacementPreviewController>();
+
+        placementPreviewController.Initialize(this, cameraReference);
     }
 
     public void ProcessInput()
