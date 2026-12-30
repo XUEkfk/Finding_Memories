@@ -14,6 +14,12 @@ public class TaskFlowManager : MonoBehaviour
     [SerializeField] private AudioClip fruitVoice;
     [SerializeField] private AudioClip wardrobeVoice;
 
+    // * 指定各階段唯一允許回報完成的任務元件，避免其他物件冒充。
+    [Header("任務完成回報者")]
+    [SerializeField] private MonoBehaviour kettleTaskReporter;
+    [SerializeField] private MonoBehaviour fruitTaskReporter;
+    [SerializeField] private MonoBehaviour wardrobeTaskReporter;
+
     private PhotoPlacementController placementController;
     private Coroutine voiceRoutine;
 
@@ -122,11 +128,29 @@ public class TaskFlowManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 由熱水壺／水果／衣櫃任務元件回報完成。
-    /// 同一階段只接受一次，並由此處統一推進順序。
+    /// 由 Inspector 指定的任務元件回報完成。
+    /// 除了階段正確，也必須是該階段登記的唯一回報者。
     /// </summary>
-    public bool ReportTaskCompleted(PhotoTaskStage completedStage)
+    public bool ReportTaskCompleted(
+        PhotoTaskStage completedStage,
+        MonoBehaviour reporter)
     {
+        if (reporter == null)
+        {
+            Debug.LogWarning("TaskFlowManager：拒絕空白的任務完成回報者。", this);
+            return false;
+        }
+
+        MonoBehaviour expectedReporter = GetTaskReporter(completedStage);
+
+        if (expectedReporter == null || reporter != expectedReporter)
+        {
+            Debug.LogWarning(
+                $"TaskFlowManager：拒絕未授權的完成回報。階段={completedStage}，回報者={reporter.name}。",
+                reporter);
+            return false;
+        }
+
         if (isFlowCompleted ||
             completedStage != currentStage ||
             !isInteractionUnlocked ||
@@ -153,6 +177,22 @@ public class TaskFlowManager : MonoBehaviour
         NextPhotoHintUnlocked?.Invoke(currentStage);
         Debug.Log($"TaskFlowManager：已解鎖下一張照片提示：{currentStage}。", this);
         return true;
+    }
+
+    // * 取得 Inspector 登記的階段完成回報者。
+    private MonoBehaviour GetTaskReporter(PhotoTaskStage stage)
+    {
+        switch (stage)
+        {
+            case PhotoTaskStage.Kettle:
+                return kettleTaskReporter;
+            case PhotoTaskStage.Fruit:
+                return fruitTaskReporter;
+            case PhotoTaskStage.Wardrobe:
+                return wardrobeTaskReporter;
+            default:
+                return null;
+        }
     }
 
     private AudioClip GetVoiceClip(PhotoTaskStage stage)
