@@ -2641,7 +2641,7 @@ Transform:
   m_Children:
   - {fileID: 286536954}
   - {fileID: 774091672}
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 663126420}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &138424869
 MonoBehaviour:
@@ -16232,6 +16232,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 761736408}
+  - {fileID: 138424868}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &668374576
