@@ -195,6 +195,15 @@ public class TaskFlowManager : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 供水果互動元件使用。生成副本雖然是新的元件實例，
+    /// 仍由任務管理器以 Inspector 登記的原始回報者通過身分檢查。
+    /// </summary>
+    internal bool ReportFruitTaskCompleted()
+    {
+        return ReportTaskCompleted(PhotoTaskStage.Fruit, fruitTaskReporter);
+    }
+
     // * 取得 Inspector 登記的階段完成回報者。
     private MonoBehaviour GetTaskReporter(PhotoTaskStage stage)
     {
