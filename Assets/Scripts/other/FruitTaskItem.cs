@@ -43,7 +43,8 @@ public class FruitTaskItem : MonoBehaviour, IInteractable
         }
 
         // 只有 TaskFlowManager 確認接受回報後，才鎖定本物件。
-        if (!taskFlowManager.ReportTaskCompleted(PhotoTaskStage.Fruit, this))
+        // * 場景生成副本是新的元件實例，改由 TaskFlowManager 使用已登記的原始回報者驗證。
+        if (!taskFlowManager.ReportFruitTaskCompleted())
             return;
 
         taskCompleted = true;
