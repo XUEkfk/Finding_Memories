@@ -14,6 +14,9 @@ public class TaskFlowManager : MonoBehaviour
     [SerializeField] private AudioClip fruitVoice;
     [SerializeField] private AudioClip wardrobeVoice;
 
+    [Header("照片顯示")]
+    [SerializeField] private GameObject fruitPhotoObject;
+
     // * 指定各階段唯一允許回報完成的任務元件，避免其他物件冒充。
     [Header("任務完成回報者")]
     [SerializeField] private MonoBehaviour kettleTaskReporter;
@@ -37,6 +40,15 @@ public class TaskFlowManager : MonoBehaviour
     // * 目前階段完成後，通知 UI／提示系統解鎖下一張照片提示。
     public event Action<PhotoTaskStage> NextPhotoHintUnlocked;
     public event Action FlowCompleted;
+
+    private void Awake()
+    {
+        // * 遊戲開始時先隱藏水果照片，避免玩家在熱水壺任務前取得。
+        if (fruitPhotoObject != null)
+            fruitPhotoObject.SetActive(false);
+        else
+            Debug.LogWarning("TaskFlowManager：尚未指定水果照片物件。", this);
+    }
 
     private void Start()
     {
@@ -173,6 +185,10 @@ public class TaskFlowManager : MonoBehaviour
         currentStage = completedStage == PhotoTaskStage.Kettle
             ? PhotoTaskStage.Fruit
             : PhotoTaskStage.Wardrobe;
+
+        // * 熱水壺任務完成後，才顯示水果照片；不改變照片原本 Transform。
+        if (currentStage == PhotoTaskStage.Fruit && fruitPhotoObject != null)
+            fruitPhotoObject.SetActive(true);
 
         NextPhotoHintUnlocked?.Invoke(currentStage);
         Debug.Log($"TaskFlowManager：已解鎖下一張照片提示：{currentStage}。", this);
