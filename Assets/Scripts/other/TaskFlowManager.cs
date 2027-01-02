@@ -17,7 +17,7 @@ public class TaskFlowManager : MonoBehaviour
     [Header("照片顯示")]
     [SerializeField] private GameObject fruitPhotoObject;
 
-    // * 指定各階段唯一允許回報完成的任務元件，避免其他物件冒充。
+    // 指定各階段唯一允許回報完成的任務元件，避免其他物件冒充。
     [Header("任務完成回報者")]
     [SerializeField] private MonoBehaviour kettleTaskReporter;
     [SerializeField] private MonoBehaviour fruitTaskReporter;
@@ -30,20 +30,22 @@ public class TaskFlowManager : MonoBehaviour
     private bool isWaitingForVoice;
     private bool isInteractionUnlocked;
     private bool isFlowCompleted;
+    // * 記錄玩家是否已完成穿衣服互動。
+    private bool hasWornClothes;
 
     public PhotoTaskStage CurrentStage => currentStage;
     public bool IsWaitingForVoice => isWaitingForVoice;
     public bool IsFlowCompleted => isFlowCompleted;
+    // * 其他系統可讀取玩家的穿衣服狀態。
+    public bool HasWornClothes => hasWornClothes;
 
-    // * 各任務物件可訂閱此事件，接收自己的解鎖狀態。
     public event Action<PhotoTaskStage> InteractionUnlocked;
-    // * 目前階段完成後，通知 UI／提示系統解鎖下一張照片提示。
     public event Action<PhotoTaskStage> NextPhotoHintUnlocked;
     public event Action FlowCompleted;
 
     private void Awake()
     {
-        // * 遊戲開始時先隱藏水果照片，避免玩家在熱水壺任務前取得。
+        // 遊戲開始時先隱藏水果照片，避免玩家在熱水壺任務前取得。
         if (fruitPhotoObject != null)
             fruitPhotoObject.SetActive(false);
         else
@@ -113,7 +115,6 @@ public class TaskFlowManager : MonoBehaviour
         voiceAudioSource.clip = clip;
         voiceAudioSource.Play();
 
-        // 使用語音長度等待播放完成；不依賴音檔事件或額外套件。
         float duration = clip.length / Mathf.Max(0.01f, Mathf.Abs(voiceAudioSource.pitch));
         yield return new WaitForSecondsRealtime(duration);
 
@@ -128,9 +129,6 @@ public class TaskFlowManager : MonoBehaviour
         Debug.Log($"TaskFlowManager：{stage} 語音播放完成，互動已解鎖。", this);
     }
 
-    /// <summary>
-    /// 供各任務物件查詢目前階段是否已通過語音門檻。
-    /// </summary>
     public bool IsInteractionUnlocked(PhotoTaskStage stage)
     {
         return !isFlowCompleted &&
@@ -141,7 +139,6 @@ public class TaskFlowManager : MonoBehaviour
 
     /// <summary>
     /// 由 Inspector 指定的任務元件回報完成。
-    /// 除了階段正確，也必須是該階段登記的唯一回報者。
     /// </summary>
     public bool ReportTaskCompleted(
         PhotoTaskStage completedStage,
@@ -176,6 +173,8 @@ public class TaskFlowManager : MonoBehaviour
 
         if (completedStage == PhotoTaskStage.Wardrobe)
         {
+            // * 先更新穿衣狀態，再通知任務完成事件。
+            hasWornClothes = true;
             isFlowCompleted = true;
             FlowCompleted?.Invoke();
             Debug.Log("TaskFlowManager：三階段互動任務全部完成。", this);
@@ -186,7 +185,7 @@ public class TaskFlowManager : MonoBehaviour
             ? PhotoTaskStage.Fruit
             : PhotoTaskStage.Wardrobe;
 
-        // * 熱水壺任務完成後，才顯示水果照片；不改變照片原本 Transform。
+        // 熱水壺任務完成後，才顯示水果照片；不改變照片原本 Transform。
         if (currentStage == PhotoTaskStage.Fruit && fruitPhotoObject != null)
             fruitPhotoObject.SetActive(true);
 
@@ -196,15 +195,21 @@ public class TaskFlowManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 供水果互動元件使用。生成副本雖然是新的元件實例，
-    /// 仍由任務管理器以 Inspector 登記的原始回報者通過身分檢查。
+    /// 水果生成副本使用原始 Inspector 回報者通過身分驗證。
     /// </summary>
     internal bool ReportFruitTaskCompleted()
     {
         return ReportTaskCompleted(PhotoTaskStage.Fruit, fruitTaskReporter);
     }
 
-    // * 取得 Inspector 登記的階段完成回報者。
+    /// <summary>
+    /// 衣服生成副本使用原始 Inspector 回報者通過身分驗證。
+    /// </summary>
+    internal bool ReportWardrobeTaskCompleted()
+    {
+        return ReportTaskCompleted(PhotoTaskStage.Wardrobe, wardrobeTaskReporter);
+    }
+
     private MonoBehaviour GetTaskReporter(PhotoTaskStage stage)
     {
         switch (stage)
