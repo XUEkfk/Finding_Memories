@@ -7049,7 +7049,7 @@ MonoBehaviour:
   fruitVoice: {fileID: 8300000, guid: e2326024fe6cd0343bdc2253faaf8558, type: 3}
   wardrobeVoice: {fileID: 0}
   kettleTaskReporter: {fileID: 138424869}
-  fruitTaskReporter: {fileID: 1587853541}
+  fruitTaskReporter: {fileID: 1587853547}
   wardrobeTaskReporter: {fileID: 0}
 --- !u!114 &228138724
 MonoBehaviour:
@@ -59821,7 +59821,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InteractionObject
   objectName: "\u6C34\u679C"
-  objectStatus: -1
+  objectStatus: 1
 --- !u!54 &1587853542
 Rigidbody:
   m_ObjectHideFlags: 0
