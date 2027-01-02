@@ -7048,9 +7048,10 @@ MonoBehaviour:
   kettleVoice: {fileID: 8300000, guid: e2326024fe6cd0343bdc2253faaf8558, type: 3}
   fruitVoice: {fileID: 8300000, guid: e2326024fe6cd0343bdc2253faaf8558, type: 3}
   wardrobeVoice: {fileID: 0}
-  kettleTaskReporter: {fileID: 138424869}
+  kettleTaskReporter: {fileID: 761736414}
   fruitTaskReporter: {fileID: 1587853547}
   wardrobeTaskReporter: {fileID: 0}
+  fruitPhotoObject: {fileID: 1494424306}
 --- !u!114 &228138724
 MonoBehaviour:
   m_ObjectHideFlags: 0
