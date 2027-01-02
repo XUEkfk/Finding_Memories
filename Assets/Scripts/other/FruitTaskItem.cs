@@ -49,5 +49,6 @@ public class FruitTaskItem : MonoBehaviour, IInteractable
 
         taskCompleted = true;
         Debug.Log("FruitTaskItem：水果互動完成，已解鎖衣櫃照片提示。", this);
+        Destroy(this.gameObject);
     }
 }
