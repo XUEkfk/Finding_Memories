@@ -2620,7 +2620,7 @@ GameObject:
   - component: {fileID: 138424870}
   - component: {fileID: 138424869}
   m_Layer: 0
-  m_Name: "\u53EF\u4E92\u52D5\u5340\u57DF"
+  m_Name: "\u7210\u7076\u53EF\u4E92\u52D5\u5340\u57DF"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -5103,7 +5103,7 @@ MonoBehaviour:
   kettleVoice: {fileID: 8300000, guid: e2326024fe6cd0343bdc2253faaf8558, type: 3}
   fruitVoice: {fileID: 8300000, guid: e2326024fe6cd0343bdc2253faaf8558, type: 3}
   wardrobeVoice: {fileID: 0}
-  kettleTaskReporter: {fileID: 0}
+  kettleTaskReporter: {fileID: 138424869}
   fruitTaskReporter: {fileID: 0}
   wardrobeTaskReporter: {fileID: 0}
 --- !u!114 &228138724
@@ -18558,7 +18558,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!20 &729381974
 Camera:
   m_ObjectHideFlags: 0
@@ -18670,8 +18670,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 729381973}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -32.6, y: -1.32, z: 9.5}
+  m_LocalRotation: {x: -0.27023736, y: 0.39915454, z: -0.12172786, w: -0.86765766}
+  m_LocalPosition: {x: 2.6553304, y: -0.4006678, z: 50.141964}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -24835,7 +24835,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &891554749
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -43101,7 +43101,7 @@ GameObject:
   - component: {fileID: 1494424308}
   - component: {fileID: 1494424307}
   m_Layer: 0
-  m_Name: PHOTO (1)
+  m_Name: "PHOTO \u6C34\u679C"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -46694,7 +46694,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 541bfe24fa581004cb59d9c0b60106b6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InteractionObject
-  objectName: "\u6C34\u679C\u7C43"
+  objectName: "\u6C34\u679C"
   objectStatus: 2
 --- !u!54 &1587853542
 Rigidbody:
@@ -47659,7 +47659,7 @@ BoxCollider:
   m_LayerOverridePriority: 0
   m_IsTrigger: 0
   m_ProvidesContacts: 0
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
@@ -122048,11 +122048,11 @@ SceneRoots:
   - {fileID: 228138725}
   - {fileID: 4555057685688094861}
   - {fileID: 992308633}
+  - {fileID: 729381977}
   - {fileID: 841274001}
   - {fileID: 857857109}
   - {fileID: 138424868}
   - {fileID: 663126420}
-  - {fileID: 729381977}
   - {fileID: 296594743}
   - {fileID: 1384576876}
   - {fileID: 1648407433}
